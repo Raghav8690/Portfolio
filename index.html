@@ -52,14 +52,23 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <article id="card" class="project-card-3d" aria-live="polite" hidden>
-    <button id="cardClose" class="card-close" aria-label="Close project card">×</button>
-    <p id="cardCategory" class="card-category"></p>
-    <h2 id="cardTitle"></h2>
-    <p id="cardSummary" class="card-summary"></p>
-    <ul id="cardFeatures"></ul>
-    <p id="cardContext" class="card-context"></p>
-    <p id="cardStack" class="tags"></p>
+  <article id="card" class="project-card-3d" aria-live="polite" aria-labelledby="cardTitle" hidden>
+    <div class="card-hero">
+      <span id="cardBadge" class="card-badge" aria-hidden="true">◆</span>
+      <div class="card-hero-text">
+        <p id="cardCategory" class="card-category"></p>
+        <h2 id="cardTitle"></h2>
+      </div>
+      <button id="cardClose" class="card-close" aria-label="Close project card">×</button>
+    </div>
+    <div class="card-body">
+      <p id="cardSummary" class="card-summary"></p>
+      <p id="cardContext" class="card-context" hidden></p>
+      <h3 class="card-section-title">Highlights</h3>
+      <ul id="cardFeatures" class="card-features"></ul>
+      <h3 id="cardStackTitle" class="card-section-title">Stack</h3>
+      <p id="cardStack" class="tags"></p>
+    </div>
     <p id="cardLinks" class="card-links"></p>
   </article>
 
