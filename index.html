@@ -1,140 +1,75 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Portfolio — Your Name</title>
-  <meta name="description" content="AI/ML portfolio — Computer Vision, NLP, Time Series, Data Visualization." />
+  <title>Rahul Singh Rajpurohit — AI/ML Engineer · 3D Portfolio</title>
+  <meta name="description" content="Motor a little speedboat to 11 islands — 8 projects plus About, Experience and Certifications — by Rahul Singh Rajpurohit, Mumbai. Prefer a list? The full text portfolio is one click away." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="assets/og-image.png" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta property="og:title" content="Rahul Singh Rajpurohit — AI/ML Engineer" />
+  <meta property="og:description" content="A 3D ocean portfolio: sail to 8 project islands — CV, NLP, agentic AI, XAI banking intelligence and more." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://unpkg.com/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
-  <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
-  <!-- Scroll progress -->
-  <div id="progressBar"></div>
+<body class="scene-page">
+  <canvas id="scene" aria-label="3D ocean scene. Use the Sail to menu, W or up-arrow to throttle and A/D or left/right arrows to steer, or click the water to move the boat."></canvas>
+  <div id="labels" aria-hidden="true"></div>
 
-  <!-- Navigation -->
-  <header class="nav">
-    <a class="brand" href="#hero">AI/ML Portfolio</a>
-    <nav class="nav-links">
-      <a href="#experience">Experience</a>
-      <a href="#projects">Projects</a>
-      <a href="#skills">Skills</a>
-      <a href="#education">Education</a>
-      <a href="#certifications">Certs</a>
-      <a href="#contact">Contact</a>
-    </nav>
-    <div class="nav-actions">
-      <div class="palette" id="palette" title="Accent color">
-        <button data-accent="#7c3aed" style="--c:#7c3aed"></button>
-        <button data-accent="#22d3ee" style="--c:#22d3ee"></button>
-        <button data-accent="#ef4444" style="--c:#ef4444"></button>
-        <button data-accent="#10b981" style="--c:#10b981"></button>
-        <button data-accent="#f59e0b" style="--c:#f59e0b"></button>
-      </div>
-      <button id="themeToggle" aria-label="Toggle theme"><i class="ti ti-moon"></i></button>
-      <a id="resumeBtn" class="btn btn-outline" target="_blank" rel="noopener">Resume</a>
-    </div>
+  <div id="loading" role="status">
+    <p class="loading-title">Charting the waters…</p>
+    <p class="loading-sub">Preparing ocean, sky and islands</p>
+  </div>
+
+  <header class="identity-card">
+    <span class="avatar" aria-hidden="true">RR</span>
+    <span class="identity-text">
+      <h1>Rahul Singh Rajpurohit</h1>
+      <p>AI/ML Engineer — Computer Vision · NLP · Agentic AI</p>
+      <p class="identity-meta">📍 Mumbai, India · B.E. AI &amp; DS, TCET (CGPI 9.17)</p>
+    </span>
   </header>
 
-  <main>
-    <!-- HERO with animated background -->
-    <section id="hero" class="hero container">
-      <canvas id="orbs" aria-hidden="true"></canvas>
-      <div class="hero-content">
-        <div class="hero-left">
-          <img id="avatar" class="avatar" src="assets/profile.jpg" alt="Profile photo" loading="lazy" />
-        </div>
-        <div class="hero-right">
-          <h1 id="name" class="gradient-text">Your Name</h1>
-          <p class="role">
-            <span id="typed"></span>
-            <span class="cursor">|</span>
-          </p>
-          <p id="summary" class="summary"></p>
-          <div id="socials" class="socials"></div>
-          <div class="cta">
-            <a href="#projects" class="btn"><i class="ti ti-rocket"></i> See Projects</a>
-            <a id="emailBtn" class="btn btn-quiet"><i class="ti ti-mail"></i><span id="emailText">you@example.com</span></a>
-          </div>
-          <div class="quick-stats" id="quickStats"></div>
-        </div>
-      </div>
-    </section>
+  <nav class="hud hud-top-right" aria-label="Portfolio controls">
+    <label class="sail-label" for="sailTo">Sail to
+      <select id="sailTo" aria-label="Sail to an island — project, about, experience or certifications">
+        <option value="">Choose an island…</option>
+      </select>
+    </label>
+    <a class="hud-link" href="/list.html">Prefer a list?</a>
+    <a class="hud-link" href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
+  </nav>
 
-    <!-- EXPERIENCE -->
-    <section id="experience" class="container">
-      <h2 class="section-title">Experience</h2>
-      <ol id="experienceList" class="timeline"></ol>
-    </section>
+  <section class="minimap-panel" aria-label="Chart of islands">
+    <p class="minimap-title">Chart <span>— click to sail there</span></p>
+    <canvas id="minimap" width="360" height="360" role="img"
+      aria-label="Map of 11 islands. Click a point on the chart to sail the boat there."></canvas>
+  </section>
 
-    <!-- PROJECTS -->
-    <section id="projects" class="container">
-      <div class="section-header">
-        <h2 class="section-title">Projects</h2>
-        <div class="toolbar">
-          <input id="projectSearch" type="search" placeholder="Search projects..." aria-label="Search projects" />
-          <div id="projectFilters" class="filters"></div>
-        </div>
-      </div>
-      <div id="projectGrid" class="grid"></div>
-    </section>
+  <p class="hud hud-hint">
+    <strong>Click water</strong> to sail · <kbd>W</kbd>/<kbd>↑</kbd> throttle · <kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> steer · <kbd>S</kbd>/<kbd>↓</kbd> brake ·
+    <strong>Drag</strong> to look · <strong>Scroll</strong> to zoom
+  </p>
 
-    <!-- SKILLS -->
-    <section id="skills" class="container">
-      <h2 class="section-title">Skills</h2>
-      <div id="skillsWrap" class="skills-wrap"></div>
-    </section>
+  <div id="toast" role="status" aria-live="polite"></div>
 
-    <!-- EDUCATION -->
-    <section id="education" class="container">
-      <h2 class="section-title">Education</h2>
-      <div id="educationList" class="cards"></div>
-    </section>
+  <article id="card" class="project-card-3d" aria-live="polite" hidden>
+    <button id="cardClose" class="card-close" aria-label="Close project card">×</button>
+    <p id="cardCategory" class="card-category"></p>
+    <h2 id="cardTitle"></h2>
+    <p id="cardSummary" class="card-summary"></p>
+    <ul id="cardFeatures"></ul>
+    <p id="cardContext" class="card-context"></p>
+    <p id="cardStack" class="tags"></p>
+    <p id="cardLinks" class="card-links"></p>
+  </article>
 
-    <!-- CERTIFICATIONS -->
-    <section id="certifications" class="container">
-      <h2 class="section-title">Certifications</h2>
-      <div id="certList" class="cards"></div>
-    </section>
-
-    <!-- CONTACT -->
-    <section id="contact" class="container contact">
-      <h2 class="section-title">Contact</h2>
-      <p class="muted">I’m open to internships, part‑time, and project collaborations.</p>
-      <div id="contactLinks" class="contact-links"></div>
-
-      <!-- Optional serverless form (Formspree). Add your ID in data.json to enable -->
-      <form id="contactForm" class="contact-form" hidden>
-        <div class="row">
-          <input name="name" placeholder="Your name" required />
-          <input type="email" name="email" placeholder="Email" required />
-        </div>
-        <textarea name="message" rows="4" placeholder="Message" required></textarea>
-        <button class="btn" type="submit"><i class="ti ti-send"></i> Send</button>
-        <span class="form-status" id="formStatus" role="status" aria-live="polite"></span>
-      </form>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <p>© <span id="year"></span> <span id="footerName">Your Name</span> • Built on GitHub Pages</p>
-  </footer>
-
-  <!-- Project details modal -->
-  <dialog id="projectModal">
-    <div class="modal-head">
-      <h3 id="modalTitle"></h3>
-      <button id="modalClose" aria-label="Close"><i class="ti ti-x"></i></button>
+  <noscript>
+    <div class="noscript-note">
+      This 3D portfolio needs JavaScript + WebGL. See the
+      <a href="/list.html">full text portfolio</a> instead.
     </div>
-    <div id="modalBody" class="modal-body"></div>
-  </dialog>
+  </noscript>
 
-  <button id="toTop" class="to-top" aria-label="Back to top"><i class="ti ti-arrow-up"></i></button>
-
-  <script src="script.js" defer></script>
+  <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

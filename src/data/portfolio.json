@@ -1,0 +1,223 @@
+{
+  "basics": {
+    "name": "Rahul Singh Rajpurohit",
+    "role": "AI/ML Engineer — Computer Vision · NLP · Agentic AI",
+    "location": "Mumbai, India",
+    "email": "rajrahul32686@gmail.com",
+    "summary": "Motivated AI/ML engineer working across computer vision, NLP, agentic systems and full-stack development — focused on solving practical problems, from real-time face analytics and multi-agent research systems to explainable banking intelligence.",
+    "links": [
+      { "label": "GitHub", "url": "https://github.com/Raghav8690" },
+      { "label": "LeetCode", "url": "https://leetcode.com/Rahul_8690" },
+      { "label": "Email", "url": "mailto:rajrahul32686@gmail.com" }
+    ],
+    "resume_url": "/resume.pdf"
+  },
+  "quick_stats": [
+    "B.E. AI & Data Science — CGPI 9.17/10 (TCET)",
+    "~190 LeetCode problems solved",
+    "3 AI/ML internships · 10,000+ labelled samples shipped",
+    "8 featured projects across CV, NLP, agentic AI & full-stack"
+  ],
+  "projects": [
+    {
+      "id": "locallens",
+      "title": "LocalLens",
+      "category": "Civic Technology · Full-Stack Development",
+      "summary": "A community-driven civic reporting platform that combines location-aware discovery, verified capture workflows and offline-first design to make local issues more visible and actionable.",
+      "description": "Location-based platform where communities report and track local infrastructure issues — potholes, damaged streetlights, sanitation problems — with transparent issue tracking.",
+      "features": [
+        "Location-based discovery with area, category and status filters",
+        "In-app camera capture to discourage misleading submissions",
+        "Community voting, comments and issue sharing",
+        "Issue timelines and resolution tracking",
+        "Offline-first architecture with queued actions, optimistic updates and sync on reconnection"
+      ],
+      "stack": ["Flutter", "Local Database", "FastAPI (planned)"],
+      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
+      "island": { "tree": "palm", "accent": "#f59e0b" }
+    },
+    {
+      "id": "smart-detection",
+      "title": "Smart Detection App",
+      "category": "Computer Vision · AI/ML · Full-Stack",
+      "period": "Aug 2025 – Sep 2025",
+      "summary": "A computer-vision system that identifies unique individuals from camera images, estimates age and gender, and reduces duplicate counting through facial embeddings and temporal matching.",
+      "description": "AI-powered people analytics: face detection, embedding generation and identity matching with time-based counting rules that suppress transient detections.",
+      "features": [
+        "Mobile capture and automated image processing",
+        "Face detection, embeddings and identity matching (InsightFace, DeepFace)",
+        "Age and gender estimation with sub-second latency",
+        "Temporal matching rules to reduce duplicate counting",
+        "Centralised storage and structured analytics records"
+      ],
+      "stack": ["Python", "Flutter", "FastAPI", "OpenCV", "InsightFace", "DeepFace", "Supabase"],
+      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
+      "island": { "tree": "pine", "accent": "#22d3ee" }
+    },
+    {
+      "id": "legalshield",
+      "title": "LegalShield Agent",
+      "category": "Agentic AI · Legal Technology · Social Impact",
+      "summary": "A multi-jurisdiction AI legal companion that simplifies legal information, document drafting and contract analysis through specialised agent skills and safety guardrails.",
+      "description": "Makes legal information accessible — rights explanations, letter/complaint drafting, contract analysis, landlord–tenant and small-claims guidance across India, the US, UK, Canada and Australia — without presenting itself as a substitute for a lawyer.",
+      "features": [
+        "Accessible legal-rights explanations",
+        "Legal letter and consumer-complaint drafting",
+        "Contract analysis and potential risk identification",
+        "Jurisdiction-aware assistance (IN, US, UK, CA, AU)",
+        "Safety guardrails, disclaimers and escalation guidance"
+      ],
+      "stack": ["GitAgent Standard", "Clawless", "JavaScript", "Agent YAML", "Anthropic API"],
+      "context": "GitAgent Hackathon — Social Impact category · MIT-licensed",
+      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
+      "island": { "tree": "oak", "accent": "#a78bfa" }
+    },
+    {
+      "id": "research-agent",
+      "title": "Research Literature Agent",
+      "category": "Agentic AI · Research Automation · Backend",
+      "period": "March 2026",
+      "summary": "A multi-agent literature discovery system that automates citation exploration and builds structured research datasets using graph traversal and AI-assisted workflows.",
+      "description": "Automates scientific literature discovery: depth-first traversal of paper relationships, citation retrieval, and persistent structured records exposed through REST APIs.",
+      "features": [
+        "Automated research-paper discovery and citation retrieval",
+        "Depth-first traversal of related papers",
+        "Separate crawler and citation agents via REST APIs",
+        "Semantic Scholar and Crossref integrations",
+        "Persistent structured paper records and citation graphs"
+      ],
+      "stack": ["Python", "FastAPI", "LangChain", "Gemini API", "SQLite", "Semantic Scholar", "Crossref"],
+      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
+      "island": { "tree": "pine", "accent": "#34d399" }
+    },
+    {
+      "id": "smartstocktrend",
+      "title": "SmartStockTrend",
+      "category": "Machine Learning · Financial Analytics · NLP",
+      "summary": "A machine-learning application combining time-series forecasting, financial sentiment analysis and technical indicators to explore stock-market trends.",
+      "description": "Historical price modelling (LSTM/BiLSTM), Financial PhraseBank sentiment classification, and indicators such as RSI and Bollinger Bands over stocks including AAPL, SUZLON and NHPC, presented interactively.",
+      "features": [
+        "Stock-price prediction experiments with LSTM and BiLSTM models",
+        "Financial sentiment analysis on the Financial PhraseBank dataset",
+        "Technical indicators: RSI, Bollinger Bands, moving averages",
+        "Coverage of AAPL, SUZLON and NHPC",
+        "Interactive visualisation of trends and model outputs"
+      ],
+      "stack": ["Python", "Streamlit", "TensorFlow/Keras", "LSTM", "BiLSTM", "NLP", "Financial PhraseBank", "yfinance"],
+      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
+      "island": { "tree": "oak", "accent": "#f472b6" }
+    },
+    {
+      "id": "nirikshak",
+      "title": "Nirikshak.AI",
+      "category": "AI/ML · Banking Intelligence · Explainable AI",
+      "context": "SBI Hackathon, June 2026 — demonstrated end-to-end over 15 days",
+      "summary": "An explainable AI-powered banking intelligence engine that transforms financial behaviour patterns and life-event signals into proactive, actionable customer-engagement insights.",
+      "description": "Proactive customer-engagement engine for SBI: identifies life-event and financial-behaviour signals, generates context-aware nudges, and makes predictions interpretable with explainable AI.",
+      "features": [
+        "AI-driven identification of financial behaviour patterns and life-event signals",
+        "Context-aware customer nudges",
+        "Explainable AI for interpretable predictions",
+        "Translation of predictive outputs into actionable banking insights",
+        "End-to-end demo presented to SBI technical and decision-making teams"
+      ],
+      "stack": ["AI/ML", "Explainable AI (XAI)", "Predictive Analytics"],
+      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
+      "island": { "tree": "palm", "accent": "#60a5fa" }
+    },
+    {
+      "id": "gamehub",
+      "title": "GameHub",
+      "category": "Web · 3D · Game Development",
+      "summary": "A web-based game hub built from scratch where players can play games online for free, integrating Three.js rendering with Jolt physics simulation.",
+      "description": "Browser game hub combining open-source libraries — Three.js for 3D rendering and Jolt Physics for simulation — into a free-to-play online experience, no downloads required.",
+      "features": [
+        "Games playable online in the browser, free to play",
+        "3D rendering with Three.js",
+        "Physics simulation with Jolt Physics",
+        "Built from scratch — engine integration and game assembly"
+      ],
+      "stack": ["Three.js", "Jolt Physics", "JavaScript", "WebGL"],
+      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
+      "island": { "tree": "oak", "accent": "#fb923c" }
+    },
+    {
+      "id": "langgraph-chatbot",
+      "title": "LangGraph Chatbot (Capstone)",
+      "category": "Agentic AI · RAG · Multimodal",
+      "summary": "A Claude-style multimodal chatbot built with LangGraph, featuring persistent and shared memory, LLM fallbacks, RAG retrieval and OCR for image inputs.",
+      "description": "Capstone chatbot: multimodal conversations over text and images, retrieval-augmented answers, persistent/shared memory management, and graceful LLM fallbacks.",
+      "features": [
+        "Multimodal chat with OCR for image inputs",
+        "RAG pipeline for grounded answers",
+        "Persistent and shared memory management",
+        "LLM fallback strategies for reliability",
+        "LangGraph-based agent orchestration"
+      ],
+      "stack": ["LangGraph", "RAG", "LLMs", "OCR", "Python"],
+      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
+      "island": { "tree": "pine", "accent": "#2dd4bf" }
+    }
+  ],
+  "experience": [
+    {
+      "title": "AI/ML Intern",
+      "company": "Real Value Infospace",
+      "location": "Hybrid",
+      "period": "16 Nov 2026 – Present",
+      "tech": ["Elasticsearch", "Semantic Search", "AWS (EC2)", "LangGraph"],
+      "highlights": [
+        "Implemented Elasticsearch-based semantic search on company data, including geo queries for location-aware retrieval",
+        "Deployed and hosted search and AI services on AWS (EC2)",
+        "Completed a LangGraph capstone: a multimodal chatbot with RAG, memory management and fallbacks"
+      ]
+    },
+    {
+      "title": "AI & Python Intern",
+      "company": "Vidyarthi Mitra",
+      "location": "Mumbai, India",
+      "period": "10 Dec 2025 – 10 Jan 2026",
+      "tech": ["Python", "Pandas", "Data Pipelines"],
+      "highlights": [
+        "Engineered end-to-end Python data-preprocessing pipelines with Pandas, reducing manual cleaning effort by 60%"
+      ]
+    },
+    {
+      "title": "Machine Learning Intern",
+      "company": "Bharat Tele Clinic",
+      "location": "Virtual · Remote",
+      "period": "Aug 2025 – Nov 2025",
+      "tech": ["InsightFace", "DeepFace", "Computer Vision", "Model Deployment"],
+      "highlights": [
+        "Developed a computer-vision prototype using InsightFace and DeepFace CNNs to estimate audience parameters from video feeds",
+        "Drove the end-to-end model lifecycle and deployed across 10 real-world devices, generating 10,000+ labelled data points"
+      ]
+    }
+  ],
+  "skills": [
+    { "group": "Languages & Core", "items": ["Python", "SQL", "Data Structures & Algorithms", "DBMS", "OOPS"] },
+    { "group": "ML & AI", "items": ["TensorFlow", "Keras", "scikit-learn", "CNNs", "LSTM", "BiLSTM", "NLP", "Computer Vision (OpenCV, InsightFace, DeepFace)", "Agentic AI (LangGraph, n8n)", "RAG", "Semantic Search", "OCR", "Explainable AI"] },
+    { "group": "Data & Analytics", "items": ["EDA", "Feature Engineering", "Pandas", "NumPy", "Matplotlib", "Plotly", "Power BI", "Tableau"] },
+    { "group": "Platforms & Tools", "items": ["PostgreSQL", "Elasticsearch", "AWS (EC2)", "Docker", "FastAPI", "Git/GitHub", "Streamlit", "Flutter"] }
+  ],
+  "education": [
+    {
+      "degree": "Bachelor of Engineering — Artificial Intelligence & Data Science",
+      "institution": "Thakur College of Engineering & Technology (Autonomous — Univ. of Mumbai)",
+      "period": "2023 – 2027",
+      "meta": "CGPI: 9.17 / 10"
+    },
+    {
+      "degree": "Higher & Secondary Schooling (CBSE)",
+      "institution": "Tagore Public School",
+      "period": "2021 – 2023",
+      "meta": "HSC 94% · SSC 77%"
+    }
+  ],
+  "certifications": [
+    { "title": "3rd Place — Datathon (S4DS, TCET)" },
+    { "title": "Data Visualisation: Empowering Business with Effective Insights" },
+    { "title": "PostgreSQL Bootcamp (Udemy) — 67-hour certificate course, Dec 2024" },
+    { "title": "Python Workshop (TCET EWPPC 2024)" }
+  ]
+}

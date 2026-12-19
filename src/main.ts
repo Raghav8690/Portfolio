@@ -1,0 +1,1380 @@
+import * as THREE from 'three';
+import { Water } from 'three/examples/jsm/objects/Water.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { gsap } from 'gsap';
+import portfolio from './data/portfolio.json';
+import './styles.css';
+
+/* ------------------------------------------------------------------ */
+/* Fallbacks first: reduced motion or no WebGL -> plain list page     */
+/* ------------------------------------------------------------------ */
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reducedMotion) {
+  window.location.replace('/list.html');
+  throw new Error('Reduced motion: showing list page');
+}
+
+function webglAvailable(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    return !!(window.WebGLRenderingContext &&
+      (canvas.getContext('webgl2') || canvas.getContext('webgl')));
+  } catch {
+    return false;
+  }
+}
+if (!webglAvailable()) {
+  window.location.replace('/list.html');
+  throw new Error('WebGL unavailable: showing list page');
+}
+
+/* ------------------------------------------------------------------ */
+/* Types & data                                                        */
+/* ------------------------------------------------------------------ */
+interface IslandDef {
+  id: string;
+  title: string;
+  category: string;
+  summary: string;
+  description: string;
+  features: string[];
+  stack: string[];
+  context?: string;
+  links: { label: string; url: string }[];
+  island: { tree: 'palm' | 'pine' | 'oak'; accent: string };
+}
+const projects = portfolio.projects as unknown as IslandDef[];
+
+/* Info islands are composed from the same resume data sections the list page
+   renders — About, Experience, Certifications — so content never drifts. */
+type ResumeSection = {
+  basics: IslandDef['links'] extends never ? never : {
+    name: string; role: string; location: string; email: string; summary: string;
+    links: IslandDef['links'];
+  };
+  quick_stats: string[];
+  experience: { title: string; company: string; location: string; period: string; tech: string[]; highlights: string[] }[];
+  skills: { group: string; items: string[] }[];
+  education: { degree: string; institution: string; period: string; meta: string }[];
+  certifications: { title: string }[];
+};
+const resume = portfolio as unknown as ResumeSection;
+
+const infoIslands: IslandDef[] = [
+  {
+    id: 'about',
+    title: `About ${resume.basics.name.split(' ')[0]}`,
+    category: `Personal · ${resume.basics.location}`,
+    summary: resume.basics.summary,
+    description: resume.basics.summary,
+    features: [
+      ...resume.quick_stats.map((s) => `⚓ ${s}`),
+      ...resume.education.map((e) => `🎓 ${e.degree} — ${e.institution} (${e.period}) · ${e.meta}`),
+      `✉️ ${resume.basics.email}`,
+    ],
+    stack: resume.skills.map((g) => g.group),
+    links: resume.basics.links,
+    island: { tree: 'palm', accent: '#eab308' },
+  },
+  {
+    id: 'experience',
+    title: 'Experience',
+    category: 'Industry Experience · Internships',
+    summary: 'Three AI/ML internships across computer vision, data pipelines and semantic search.',
+    description:
+      'Industry experience shipping ML systems — CV prototypes deployed on real devices, data pipelines that cut manual work by 60%, and Elasticsearch semantic search hosted on AWS.',
+    features: resume.experience.flatMap((e) => [
+      `${e.company} — ${e.title} (${e.period})`,
+      ...e.highlights.map((h) => `↳ ${h}`),
+    ]),
+    stack: [...new Set(resume.experience.flatMap((e) => e.tech))],
+    links: portfolio.basics.links as IslandDef['links'],
+    island: { tree: 'pine', accent: '#fb7185' },
+  },
+  {
+    id: 'certifications',
+    title: 'Certifications',
+    category: 'Certifications & Achievements',
+    summary: 'Certifications and competitive achievements.',
+    description: 'Certificates, workshops and a Datathon podium finish.',
+    features: [
+      ...resume.certifications.map((c) => `🏅 ${c.title}`),
+      ...resume.skills.map((g) => `Skills — ${g.group}: ${g.items.slice(0, 5).join(', ')}${g.items.length > 5 ? '…' : ''}`),
+    ],
+    stack: [],
+    links: portfolio.basics.links as IslandDef['links'],
+    island: { tree: 'oak', accent: '#facc15' },
+  },
+];
+
+const projectsAndInfo: IslandDef[] = [...projects, ...infoIslands];
+
+const WORLD_R = 118;
+const ISLAND_COLLISION_R = 9.5;
+const ISLAND_TRIGGER_R = 15;
+
+/* Deterministic ring layout so islands never overlap each other. */
+const islandDefs = projectsAndInfo.map((p, i) => {
+  const angle = (i / projectsAndInfo.length) * Math.PI * 2 + 0.35;
+  const radius = 60 + (i % 2) * 20 + (i % 3) * 8;
+  return {
+    project: p,
+    x: Math.cos(angle) * radius,
+    z: Math.sin(angle) * radius,
+  };
+});
+
+/* Seeded random so every island looks the same on every load. */
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Renderer / scene / camera                                           */
+/* ------------------------------------------------------------------ */
+const canvas = document.getElementById('scene') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.62;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xd7ecf7, 110, 380);
+
+const camera = new THREE.PerspectiveCamera(
+  55, window.innerWidth / window.innerHeight, 0.1, 12000,
+);
+
+const sun = new THREE.Vector3();
+const phi = THREE.MathUtils.degToRad(90 - 42);
+const theta = THREE.MathUtils.degToRad(150);
+sun.setFromSphericalCoords(1, phi, theta);
+
+const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x2e6b4f, 0.9);
+scene.add(hemi);
+const sunLight = new THREE.DirectionalLight(0xffffff, 1.6);
+sunLight.position.copy(sun).multiplyScalar(200);
+scene.add(sunLight);
+
+/* Sky */
+const sky = new Sky();
+sky.scale.setScalar(4500);
+const skyU = sky.material.uniforms as Record<string, { value: unknown }>;
+skyU['turbidity'].value = 6;
+skyU['rayleigh'].value = 1.8;
+skyU['mieCoefficient'].value = 0.004;
+skyU['mieDirectionalG'].value = 0.85;
+skyU['sunPosition'].value = sun;
+scene.add(sky);
+
+/* Ocean (three.js Water example; normals texture ships in public/) */
+const waterNormals = new THREE.TextureLoader().load(
+  '/textures/waternormals.jpg',
+  () => hideLoading(),
+  undefined,
+  () => hideLoading(),
+);
+waterNormals.wrapS = waterNormals.wrapT = THREE.RepeatWrapping;
+
+const water = new Water(new THREE.PlaneGeometry(1200, 1200), {
+  textureWidth: 512,
+  textureHeight: 512,
+  waterNormals,
+  sunDirection: sun.clone(),
+  sunColor: 0xffffff,
+  waterColor: 0x0077a3,
+  distortionScale: 2.6,
+  fog: true,
+});
+water.rotation.x = -Math.PI / 2;
+scene.add(water);
+
+/* ------------------------------------------------------------------ */
+/* Procedural low-poly speedboat                                       */
+/* (Kenney's site blocks direct downloads, so models are built in     */
+/* code — same flat-shaded look, zero asset weight or licence risk.)  */
+/* Bow points along +Z. A student rides at the helm: seated driver,   */
+/* hands on the wheel, backpack on the rear bench.                     */
+/* ------------------------------------------------------------------ */
+const mat = (color: number, flat = true, roughness = 0.85) =>
+  new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02, flatShading: flat });
+
+/* Speedboat hull outline (top view, +Y shape axis = bow direction):
+   long pointed bow, wide squared stern — extruded into a low hull. */
+function hullGeometry(depth: number, bevel = 0.2): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(0, 3.15);
+  s.quadraticCurveTo(0.95, 2.0, 1.32, 0.6);
+  s.quadraticCurveTo(1.42, -0.6, 1.3, -1.9);
+  s.lineTo(1.24, -2.45);
+  s.quadraticCurveTo(0, -2.62, -1.24, -2.45);
+  s.lineTo(-1.3, -1.9);
+  s.quadraticCurveTo(-1.42, -0.6, -1.32, 0.6);
+  s.quadraticCurveTo(-0.95, 2.0, 0, 3.15);
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, steps: 1,
+  });
+  geo.rotateX(Math.PI / 2); // shape +Y -> boat +Z (bow forward), extrusion -> downward
+  return geo;
+}
+
+/* Cylinder spanning two local points — for the rider's arms and legs. */
+function limb(from: THREE.Vector3, to: THREE.Vector3, radius: number, material: THREE.Material): THREE.Mesh {
+  const dir = new THREE.Vector3().subVectors(to, from);
+  const len = dir.length();
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.85, radius, len, 6), material);
+  mesh.position.copy(from).addScaledVector(dir, 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return mesh;
+}
+
+function buildBoat(): THREE.Group {
+  const boat = new THREE.Group();
+  const hullMat = mat(0xf8fafc, true, 0.35);   // white gelcoat hull
+  const stripeMat = mat(0x0e7490, true, 0.4);  // teal hull stripe
+  const bottomMat = mat(0x1e3a5f, true, 0.5);  // dark below the waterline
+  const deckMat = mat(0xe2e8f0, true, 0.5);
+  const darkMat = mat(0x1f2937, true, 0.6);
+  const cushionMat = mat(0x0f766e, true, 0.8);
+  const chromeMat = mat(0xcbd5e1, false, 0.25);
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc, transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide,
+  });
+
+  // Hull layers: white topsides, teal stripe, dark bottom, pale foredeck
+  const hull = new THREE.Mesh(hullGeometry(0.8, 0.22), hullMat);
+  hull.position.y = 1.3;
+  boat.add(hull);
+  const stripe = new THREE.Mesh(hullGeometry(0.28, 0.1), stripeMat);
+  stripe.scale.set(1.04, 1, 1.02);
+  stripe.position.y = 0.95;
+  boat.add(stripe);
+  const bottom = new THREE.Mesh(hullGeometry(0.3, 0.1), bottomMat);
+  bottom.scale.set(0.98, 1, 0.99);
+  bottom.position.y = 0.45;
+  boat.add(bottom);
+  const deck = new THREE.Mesh(hullGeometry(0.14, 0.08), deckMat);
+  deck.scale.set(0.92, 1, 0.96);
+  deck.position.y = 1.42;
+  boat.add(deck);
+
+  // Bow cleat + navigation lights (red port / green starboard)
+  const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.14), chromeMat);
+  cleat.position.set(0, 1.62, 2.35);
+  boat.add(cleat);
+  for (const [sx, color] of [[1, 0xef4444], [-1, 0x22c55e]] as const) {
+    const lamp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 8, 8),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.4 }),
+    );
+    lamp.position.set(sx * 0.98, 1.55, 2.0);
+    boat.add(lamp);
+  }
+
+  // Cockpit tub + floor
+  const tub = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 2.6), darkMat);
+  tub.position.set(0, 1.42, -1.0);
+  boat.add(tub);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 2.4), mat(0x334155));
+  floor.position.set(0, 1.66, -1.0);
+  boat.add(floor);
+
+  // Rear bench seat + backrest
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 0.6), cushionMat);
+  bench.position.set(0, 1.88, -1.95);
+  boat.add(bench);
+  const benchBack = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.7, 0.18), cushionMat);
+  benchBack.position.set(0, 2.28, -2.28);
+  benchBack.rotation.x = 0.14;
+  boat.add(benchBack);
+
+  // Two front bucket seats (driver sits on the left one)
+  for (const sx of [-0.42, 0.42]) {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.24, 0.62), cushionMat);
+    seat.position.set(sx, 1.82, -1.05);
+    boat.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 0.16), cushionMat);
+    back.position.set(sx, 2.22, -1.42);
+    back.rotation.x = 0.16;
+    boat.add(back);
+  }
+
+  // Console + dash + tilted windshield
+  const console_ = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.85, 1.0, 4), hullMat);
+  console_.rotation.y = Math.PI / 4;
+  console_.scale.set(1.45, 1, 0.95);
+  console_.position.set(0, 2.1, -0.08);
+  boat.add(console_);
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.45), darkMat);
+  dash.position.set(0, 2.62, -0.18);
+  dash.rotation.x = 0.35;
+  boat.add(dash);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.68, 0.05), glassMat);
+  windshield.position.set(0, 2.95, 0.02);
+  windshield.rotation.x = -0.42;
+  boat.add(windshield);
+  const shieldFrame = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.07), darkMat);
+  shieldFrame.position.set(0, 2.66, -0.1);
+  shieldFrame.rotation.x = -0.42;
+  boat.add(shieldFrame);
+
+  // Steering wheel: tilted group, inner part spins as the rider steers
+  const wheelTilt = new THREE.Group();
+  wheelTilt.position.set(-0.42, 2.42, -0.52);
+  wheelTilt.rotation.x = 0.55;
+  const wheelSpin = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.045, 8, 20), darkMat);
+  wheelSpin.add(rim);
+  for (let i = 0; i < 3; i++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.04), chromeMat);
+    spoke.rotation.z = (i / 3) * Math.PI * 2;
+    wheelSpin.add(spoke);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.12, 8), darkMat);
+  hub.rotation.x = Math.PI / 2;
+  wheelSpin.add(hub);
+  wheelTilt.add(wheelSpin);
+  boat.add(wheelTilt);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 6), darkMat);
+  column.position.set(-0.42, 2.22, -0.42);
+  column.rotation.x = 0.9;
+  boat.add(column);
+  // Throttle lever beside the driver
+  const throttle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.08), darkMat);
+  throttle.position.set(0.02, 2.1, -0.75);
+  throttle.rotation.x = -0.5;
+  boat.add(throttle);
+
+  /* The student rider — seated at the helm, hands on the wheel.
+     Rider origin is at the hips so `upper` can lean/hunch from there. */
+  const rider = new THREE.Group();
+  rider.position.set(-0.42, 1.95, -1.08);
+  const skinMat = mat(0xe8b48c, false, 0.7);
+  const jacketMat = mat(0x0891b2, true, 0.9);
+  const vestMat = mat(0xf97316, true, 0.8);   // orange life vest
+  const jeansMat = mat(0x1e3a8a, true, 0.95);
+
+  // Legs (static, seated): thigh forward, shin down to the floor, shoes
+  for (const sx of [-1, 1]) {
+    const hip = new THREE.Vector3(sx * 0.17, 0.02, 0.02);
+    const knee = new THREE.Vector3(sx * 0.21, -0.04, 0.55);
+    const foot = new THREE.Vector3(sx * 0.21, -0.3, 0.58);
+    rider.add(limb(hip, knee, 0.11, jeansMat));
+    rider.add(limb(knee, foot, 0.09, jeansMat));
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.34), mat(0xf8fafc));
+    shoe.position.copy(foot).add(new THREE.Vector3(0, -0.03, 0.08));
+    rider.add(shoe);
+  }
+
+  // Upper body pivot: torso in jacket + life vest, head, arms to the wheel
+  const upper = new THREE.Group();
+  upper.rotation.x = 0.14; // slight forward hunch
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.78, 8), jacketMat);
+  torso.position.y = 0.44;
+  upper.add(torso);
+  const vest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.58, 0.2), vestMat);
+  vest.position.set(0, 0.46, 0.17);
+  upper.add(vest);
+  const vestBack = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.58, 0.1), vestMat);
+  vestBack.position.set(0, 0.46, -0.24);
+  upper.add(vestBack);
+  for (const sx of [-1, 1]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.03), darkMat);
+    strap.position.set(sx * 0.16, 0.46, 0.28);
+    upper.add(strap);
+  }
+  // Head: skin sphere, dark hair shell over the top/back, sunglasses
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), skinMat);
+  head.position.set(0, 0.98, 0.06);
+  upper.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.275, 10, 10), mat(0x2b1d12, false, 0.95));
+  hair.scale.set(1, 0.92, 1);
+  hair.position.set(0, 1.05, -0.04);
+  upper.add(hair);
+  const shades = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.06), mat(0x0b1220, false, 0.3));
+  shades.position.set(0, 1.0, 0.28);
+  upper.add(shades);
+  // Arms: shoulder -> elbow -> hand gripping the wheel rim
+  for (const sx of [-1, 1]) {
+    const shoulder = new THREE.Vector3(sx * 0.34, 0.74, 0.04);
+    const elbow = new THREE.Vector3(sx * 0.46, 0.38, 0.3);
+    const handPos = new THREE.Vector3(sx * 0.24, 0.5, 0.56);
+    upper.add(limb(shoulder, elbow, 0.1, jacketMat));
+    upper.add(limb(elbow, handPos, 0.085, jacketMat));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), skinMat);
+    hand.position.copy(handPos);
+    upper.add(hand);
+  }
+  rider.add(upper);
+  boat.add(rider);
+
+  // Student's backpack left on the rear bench
+  const pack = new THREE.Group();
+  pack.position.set(0.48, 2.0, -2.0);
+  pack.rotation.y = -0.4;
+  const packBody = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.3), mat(0xdc2626, true, 0.9));
+  pack.add(packBody);
+  const packFlap = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.3, 0.32), mat(0x991b1b, true, 0.9));
+  packFlap.position.y = 0.16;
+  pack.add(packFlap);
+  const packPocket = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.08), mat(0xf59e0b, true, 0.9));
+  packPocket.position.set(0, -0.08, 0.18);
+  pack.add(packPocket);
+  boat.add(pack);
+
+  // Outboard motor: cowling, shaft into the water, spinning propeller
+  const motor = new THREE.Group();
+  const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.85, 0.95), mat(0x111827, true, 0.35));
+  cowl.position.set(0, 1.6, -2.88);
+  motor.add(cowl);
+  const cowlStripe = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.18, 0.6), stripeMat);
+  cowlStripe.position.set(0, 1.82, -2.95);
+  motor.add(cowlStripe);
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 0.32), darkMat);
+  shaft.position.set(0, 0.78, -2.92);
+  motor.add(shaft);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.7), darkMat);
+  fin.position.set(0, 0.32, -2.95);
+  motor.add(fin);
+  const prop = new THREE.Group();
+  prop.position.set(0, 0.42, -3.18);
+  const propHub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 8), chromeMat);
+  propHub.rotation.x = Math.PI / 2;
+  prop.add(propHub);
+  for (let i = 0; i < 3; i++) {
+    const bladePivot = new THREE.Group();
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.04), chromeMat);
+    blade.position.y = 0.32;
+    blade.rotation.y = 0.5;
+    bladePivot.add(blade);
+    bladePivot.rotation.z = (i / 3) * Math.PI * 2;
+    prop.add(bladePivot);
+  }
+  motor.add(prop);
+  boat.add(motor);
+
+  boat.scale.setScalar(1.12);
+  boat.userData = { rider, upper, wheelSpin, prop };
+  return boat;
+}
+const boat = buildBoat();
+scene.add(boat);
+
+/* ------------------------------------------------------------------ */
+/* Water effects behind the moving boat                                */
+/*  - a fading foam ribbon trails the stern and widens with age        */
+/*  - a churn patch boils right behind the outboard motor              */
+/*  - spray particles fly off the bow and stern at speed               */
+/* ------------------------------------------------------------------ */
+function makeFoamTexture(radialMask: boolean): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d')!;
+  // Dense small blobs so overlapping draws build up a near-opaque foam alpha
+  for (let i = 0; i < 2400; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const r = 1 + Math.random() * 6;
+    ctx.fillStyle = `rgba(255,255,255,${0.15 + Math.random() * 0.45})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * (0.4 + Math.random() * 0.6), Math.random() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Elongated streaks along the sheet's length (the wake's flow direction)
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    ctx.fillStyle = `rgba(255,255,255,${0.1 + Math.random() * 0.3})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 1.5 + Math.random() * 2.5, 8 + Math.random() * 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (radialMask) {
+    // Fade the churn sheet out toward its edges (not used for the tiled wake)
+    ctx.globalCompositeOperation = 'destination-in';
+    const g = ctx.createRadialGradient(128, 128, 20, 128, 128, 128);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.65, 'rgba(255,255,255,0.8)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+const foamTex = makeFoamTexture(true);      // churn patch behind the motor
+const wakeTex = makeFoamTexture(false);     // tiling foam for the wake ribbon
+
+/* Foam ribbon / wake trail */
+const WAKE_MAX = 72;
+interface WakePoint { x: number; z: number; heading: number; born: number; strength: number }
+const wakePoints: WakePoint[] = [];
+const wakeGeo = new THREE.BufferGeometry();
+const wakePosAttr = new THREE.BufferAttribute(new Float32Array(WAKE_MAX * 2 * 3), 3);
+const wakeUvAttr = new THREE.BufferAttribute(new Float32Array(WAKE_MAX * 2 * 2), 2);
+const wakeAlphaAttr = new THREE.BufferAttribute(new Float32Array(WAKE_MAX * 2), 1);
+wakeGeo.setAttribute('position', wakePosAttr);
+wakeGeo.setAttribute('uv', wakeUvAttr);
+wakeGeo.setAttribute('aAlpha', wakeAlphaAttr);
+{
+  const idx: number[] = [];
+  for (let i = 0; i < WAKE_MAX - 1; i++) {
+    const a = i * 2;
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  wakeGeo.setIndex(idx);
+}
+const wakeMesh = new THREE.Mesh(wakeGeo, new THREE.ShaderMaterial({
+  uniforms: { uMap: { value: wakeTex } },
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide, // ribbon winding flips with travel direction; never cull it
+  vertexShader: `
+    attribute float aAlpha;
+    varying vec2 vUv;
+    varying float vAlpha;
+    void main() {
+      vUv = uv;
+      vAlpha = aAlpha;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform sampler2D uMap;
+    varying vec2 vUv;
+    varying float vAlpha;
+    void main() {
+      float edge = sin(clamp(vUv.x, 0.0, 1.0) * 3.14159);
+      float foam = clamp(texture2D(uMap, vUv).a * 1.7, 0.0, 1.0);
+      float a = foam * vAlpha * (0.35 + 0.65 * edge);
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(0.96, 0.99, 1.0, a);
+    }`,
+}));
+wakeMesh.frustumCulled = false;
+wakeMesh.renderOrder = 2;
+scene.add(wakeMesh);
+const lastWakePos = new THREE.Vector3(Infinity, 0, Infinity);
+
+/* Churn patch boiling behind the motor, aligned to the boat's heading */
+const churnGroup = new THREE.Group();
+const churn = new THREE.Mesh(
+  new THREE.PlaneGeometry(2.6, 4.6),
+  new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: 0, depthWrite: false }),
+);
+churn.rotation.x = -Math.PI / 2;
+churn.position.z = -1.4;
+churn.renderOrder = 2;
+churnGroup.add(churn);
+scene.add(churnGroup);
+
+/* Spray particles (bow + stern rooster tail) */
+const SPRAY_MAX = 240;
+const sprayGeo = new THREE.BufferGeometry();
+const sprayPosAttr = new THREE.BufferAttribute(new Float32Array(SPRAY_MAX * 3), 3);
+const sprayAlphaAttr = new THREE.BufferAttribute(new Float32Array(SPRAY_MAX), 1);
+const spraySizeAttr = new THREE.BufferAttribute(new Float32Array(SPRAY_MAX), 1);
+sprayGeo.setAttribute('position', sprayPosAttr);
+sprayGeo.setAttribute('aAlpha', sprayAlphaAttr);
+sprayGeo.setAttribute('aSize', spraySizeAttr);
+const spray = new THREE.Points(sprayGeo, new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  vertexShader: `
+    attribute float aAlpha;
+    attribute float aSize;
+    varying float vAlpha;
+    void main() {
+      vAlpha = aAlpha;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = aSize * (140.0 / max(1.0, -mv.z));
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    varying float vAlpha;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      float a = smoothstep(0.5, 0.08, d) * vAlpha;
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(0.97, 0.99, 1.0, a);
+    }`,
+}));
+spray.frustumCulled = false;
+spray.renderOrder = 3;
+scene.add(spray);
+interface SprayParticle { life: number; maxLife: number; vx: number; vy: number; vz: number; size: number }
+const sprayParticles: SprayParticle[] = Array.from({ length: SPRAY_MAX }, () => ({
+  life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, size: 1,
+}));
+let sprayCursor = 0;
+let sprayAcc = 0;
+
+function updateWaterEffects(t: number, dt: number) {
+  const speedNorm = THREE.MathUtils.clamp(Math.abs(speed) / MAX_SPEED, 0, 1);
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  const rx = Math.cos(heading);  // right-hand side of the boat
+  const rz = -Math.sin(heading);
+
+  /* --- wake ribbon --- */
+  if (speed > 3) {
+    const sx = boatPos.x - fx * 3.1;
+    const sz = boatPos.z - fz * 3.1;
+    if (Math.hypot(sx - lastWakePos.x, sz - lastWakePos.z) > 0.9) {
+      wakePoints.push({ x: sx, z: sz, heading, born: t, strength: THREE.MathUtils.clamp(speed / 20, 0, 1) });
+      lastWakePos.set(sx, 0, sz);
+    }
+  }
+  while (wakePoints.length && (t - wakePoints[0].born > 5 || wakePoints.length > WAKE_MAX)) {
+    wakePoints.shift();
+  }
+  const n = wakePoints.length;
+  for (let i = 0; i < n; i++) {
+    const p = wakePoints[i];
+    const age = t - p.born;
+    const width = Math.min(1.2 + age * 1.15, 6.5) * (0.55 + 0.5 * p.strength);
+    const alpha = p.strength * THREE.MathUtils.clamp(1 - age / 5, 0, 1) * 0.72;
+    const prx = Math.cos(p.heading);
+    const prz = -Math.sin(p.heading);
+    for (let side = 0; side < 2; side++) {
+      const sgn = side === 0 ? -1 : 1;
+      const vx = p.x + prx * sgn * width * 0.5;
+      const vz = p.z + prz * sgn * width * 0.5;
+      wakePosAttr.setXYZ(i * 2 + side, vx, waveHeight(vx, vz, t) + 0.16, vz);
+      wakeUvAttr.setXY(i * 2 + side, side, i * 0.35);
+      wakeAlphaAttr.setX(i * 2 + side, alpha);
+    }
+  }
+  wakeGeo.setDrawRange(0, n > 1 ? (n - 1) * 6 : 0);
+  wakePosAttr.needsUpdate = true;
+  wakeUvAttr.needsUpdate = true;
+  wakeAlphaAttr.needsUpdate = true;
+  wakeMesh.visible = n > 1;
+
+  /* --- churn patch behind the motor --- */
+  churnGroup.position.set(boatPos.x - fx * 2.6, 0, boatPos.z - fz * 2.6);
+  churnGroup.rotation.y = heading;
+  const churnY = waveHeight(boatPos.x, boatPos.z, t) + 0.15;
+  churn.position.y = churnY;
+  const churnScale = 0.6 + speedNorm * 0.9;
+  churn.scale.set(churnScale, churnScale, 1);
+  (churn.material as THREE.MeshBasicMaterial).opacity =
+    speed > 1 ? speedNorm * (0.78 + Math.sin(t * 13) * 0.14) : 0;
+
+  /* --- spray --- */
+  if (speed > 4) {
+    sprayAcc += dt * speedNorm * 95;
+    while (sprayAcc >= 1) {
+      sprayAcc -= 1;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const atBow = Math.random() < 0.45;
+      const localX = side * (atBow ? 1.0 : 0.75);
+      const localZ = atBow ? 2.1 : -2.9;
+      const px = boatPos.x + rx * localX + fx * localZ;
+      const pz = boatPos.z + rz * localX + fz * localZ;
+      const idx = sprayCursor;
+      const p = sprayParticles[idx];
+      sprayCursor = (sprayCursor + 1) % SPRAY_MAX;
+      p.maxLife = p.life = 0.3 + Math.random() * 0.35;
+      p.size = 0.35 + Math.random() * 0.7;
+      p.vx = rx * side * (1 + Math.random() * 2.5) + (atBow ? fx : 0) * (1 + Math.random() * 2);
+      p.vz = rz * side * (1 + Math.random() * 2.5) + (atBow ? fz : 0) * (1 + Math.random() * 2);
+      p.vy = 1.2 + Math.random() * 2.0 + speedNorm * 1.2;
+      sprayPosAttr.setXYZ(idx, px, 0.35, pz);
+    }
+  }
+  for (let i = 0; i < SPRAY_MAX; i++) {
+    const p = sprayParticles[i];
+    if (p.life <= 0) {
+      sprayAlphaAttr.setX(i, 0);
+      continue;
+    }
+    p.life -= dt;
+    p.vy -= 9.5 * dt;
+    const px = sprayPosAttr.getX(i) + p.vx * dt;
+    const py = sprayPosAttr.getY(i) + p.vy * dt;
+    const pz = sprayPosAttr.getZ(i) + p.vz * dt;
+    if (py < 0.06 || p.life <= 0) {
+      p.life = 0;
+      sprayAlphaAttr.setX(i, 0);
+      sprayPosAttr.setY(i, -5);
+      continue;
+    }
+    sprayPosAttr.setXYZ(i, px, py, pz);
+    sprayAlphaAttr.setX(i, (p.life / p.maxLife) * 0.55);
+    spraySizeAttr.setX(i, p.size * (1 + (1 - p.life / p.maxLife) * 0.8));
+  }
+  sprayPosAttr.needsUpdate = true;
+  sprayAlphaAttr.needsUpdate = true;
+  spraySizeAttr.needsUpdate = true;
+}
+/* Click-to-move target marker */
+const marker = new THREE.Mesh(
+  new THREE.RingGeometry(0.9, 1.25, 32),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+);
+marker.rotation.x = -Math.PI / 2;
+marker.position.y = 0.35;
+marker.visible = false;
+scene.add(marker);
+
+/* ------------------------------------------------------------------ */
+/* Islands                                                             */
+/* ------------------------------------------------------------------ */
+interface Island {
+  def: (typeof islandDefs)[number];
+  group: THREE.Group;
+  anchor: THREE.Vector3;
+  ring: THREE.Mesh;
+  beacon: THREE.Mesh;
+  labelEl: HTMLButtonElement;
+}
+
+function buildTree(kind: string, rand: () => number): THREE.Group {
+  const tree = new THREE.Group();
+  const trunkMat = mat(0x8b5e34);
+  if (kind === 'pine') {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.1, 5), trunkMat);
+    trunk.position.y = 0.55;
+    tree.add(trunk);
+    const greens = [0x15803d, 0x166534, 0x22c55e];
+    for (let i = 0; i < 3; i++) {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(1.35 - i * 0.32, 1.5, 7),
+        mat(greens[i % greens.length]),
+      );
+      cone.position.y = 1.5 + i * 0.95;
+      tree.add(cone);
+    }
+  } else if (kind === 'palm') {
+    let pos = new THREE.Vector3(0, 0, 0);
+    const lean = (rand() - 0.5) * 0.9;
+    for (let i = 0; i < 4; i++) {
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.17 - i * 0.02, 0.2 - i * 0.02, 0.85, 5), trunkMat);
+      seg.position.copy(pos).add(new THREE.Vector3(lean * 0.32, 0.4, 0));
+      seg.rotation.z = -lean * 0.5;
+      tree.add(seg);
+      pos = seg.position.clone().add(new THREE.Vector3(lean * 0.6, 0.75, 0));
+    }
+    for (let i = 0; i < 6; i++) {
+      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.34, 2.1, 4), mat(0x65a30d));
+      const a = (i / 6) * Math.PI * 2 + rand() * 0.4;
+      frond.position.copy(pos).add(new THREE.Vector3(Math.cos(a) * 0.8, 0.25, Math.sin(a) * 0.8));
+      frond.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1);
+      frond.scale.set(1, 1, 0.35);
+      tree.add(frond);
+    }
+    tree.userData.top = pos.y + 0.4;
+  } else {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 1.5, 5), trunkMat);
+    trunk.position.y = 0.75;
+    tree.add(trunk);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.45, 0), mat(0x4d7c0f));
+    crown.position.y = 2.5;
+    crown.scale.y = 0.85;
+    tree.add(crown);
+    const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 0), mat(0x65a30d));
+    crown2.position.set(0.9, 2.0, 0.4);
+    tree.add(crown2);
+  }
+  const s = 0.85 + rand() * 0.5;
+  tree.scale.setScalar(s);
+  tree.rotation.y = rand() * Math.PI * 2;
+  return tree;
+}
+
+function buildProp(kind: number, accent: string): THREE.Group {
+  const g = new THREE.Group();
+  if (kind === 0) { // lighthouse / tower
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.05, 3.4, 8), mat(0xf8fafc));
+    tower.position.y = 1.7;
+    g.add(tower);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.95, 0.8, 8), mat(new THREE.Color(accent).getHex()));
+    band.position.y = 2.1;
+    g.add(band);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.7, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xfbbf24, emissiveIntensity: 1.2 }));
+    lamp.position.y = 3.75;
+    g.add(lamp);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.9, 8), mat(0xdc2626));
+    cap.position.y = 4.55;
+    g.add(cap);
+  } else if (kind === 1) { // hut
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.4, 1.7), mat(0xfde68a));
+    walls.position.y = 0.7;
+    g.add(walls);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.1, 4), mat(0xb45309));
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1, 1, 0.85);
+    roof.position.y = 1.95;
+    g.add(roof);
+  } else if (kind === 2) { // standing stones / monument
+    for (let i = 0; i < 3; i++) {
+      const stone = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.2 - i * 0.4, 0.5), mat(0x94a3b8));
+      stone.position.set(-1.1 + i * 1.1, 1.0 - i * 0.2, 0);
+      stone.rotation.z = (i - 1) * 0.12;
+      g.add(stone);
+    }
+  } else { // crystal
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.3, 0),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(accent).getHex(), roughness: 0.25, metalness: 0.1, flatShading: true, emissive: new THREE.Color(accent).getHex(), emissiveIntensity: 0.25 }));
+    crystal.position.y = 1.6;
+    crystal.scale.y = 1.7;
+    g.add(crystal);
+  }
+  return g;
+}
+
+const labelsRoot = document.getElementById('labels')!;
+const islands: Island[] = islandDefs.map((def, idx) => {
+  const rand = mulberry32(1234 + idx * 977);
+  const group = new THREE.Group();
+  group.position.set(def.x, 0, def.z);
+  const accent = new THREE.Color(def.project.island.accent);
+
+  const sand = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 9.0, 1.4, 8), mat(0xf3d27a));
+  sand.position.y = 0.1;
+  group.add(sand);
+
+  const grass = new THREE.Mesh(new THREE.CylinderGeometry(5.3, 6.4, 1.1, 8), mat(0x65a30d));
+  grass.position.y = 1.15;
+  group.add(grass);
+
+  if (idx % 2 === 0) {
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(2.6, 2.4, 7), mat(0x4d7c0f));
+    hill.position.set(-1.6, 2.7, -1.2);
+    group.add(hill);
+  }
+
+  const treeCount = 5 + Math.floor(rand() * 3);
+  for (let i = 0; i < treeCount; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 1.6 + rand() * 3.1;
+    const tree = buildTree(def.project.island.tree, rand);
+    tree.position.set(Math.cos(a) * r, 1.65, Math.sin(a) * r);
+    group.add(tree);
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 4.6 + rand() * 1.6;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 + rand() * 0.7, 0), mat(0x8a94a6));
+    rock.position.set(Math.cos(a) * r, 0.75, Math.sin(a) * r);
+    rock.scale.y = 0.6;
+    rock.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    group.add(rock);
+  }
+
+  const prop = buildProp(idx % 4, def.project.island.accent);
+  prop.position.set(1.5, 1.65, -0.8);
+  group.add(prop);
+
+  /* Trigger-zone ring + navigation beacon */
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(ISLAND_TRIGGER_R - 0.7, ISLAND_TRIGGER_R, 48),
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.3;
+  group.add(ring);
+
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.32, 22, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  beacon.position.y = 11;
+  group.add(beacon);
+
+  scene.add(group);
+
+  const labelEl = document.createElement('button');
+  labelEl.className = 'island-label';
+  labelEl.type = 'button';
+  labelEl.textContent = def.project.title;
+  labelEl.setAttribute('aria-label', `Sail to ${def.project.title}`);
+  labelEl.addEventListener('click', () => sailToIsland(idx));
+  labelsRoot.appendChild(labelEl);
+
+  return {
+    def, group, ring, beacon, labelEl,
+    anchor: new THREE.Vector3(def.x, 8.5, def.z),
+  };
+});
+
+/* ------------------------------------------------------------------ */
+/* DOM: card, toast, sail-to menu                                      */
+/* ------------------------------------------------------------------ */
+const card = document.getElementById('card') as HTMLElement;
+const cardTitle = document.getElementById('cardTitle')!;
+const cardCategory = document.getElementById('cardCategory')!;
+const cardSummary = document.getElementById('cardSummary')!;
+const cardFeatures = document.getElementById('cardFeatures')!;
+const cardContext = document.getElementById('cardContext')!;
+const cardStack = document.getElementById('cardStack')!;
+const cardLinks = document.getElementById('cardLinks')!;
+const toast = document.getElementById('toast')!;
+const sailTo = document.getElementById('sailTo') as HTMLSelectElement;
+
+projectsAndInfo.forEach((p, i) => {
+  const opt = document.createElement('option');
+  opt.value = String(i);
+  opt.textContent = p.title;
+  sailTo.appendChild(opt);
+});
+
+let toastTimer = 0;
+function showToast(msg: string, ms = 4200) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove('show'), ms);
+}
+
+let openIsland = -1;
+/* Island the user manually closed — don't reopen until the boat leaves its zone. */
+let dismissedIsland = -1;
+function openCard(idx: number) {
+  if (idx === openIsland) return;
+  openIsland = idx;
+  const p = projectsAndInfo[idx];
+  card.style.borderTopColor = p.island.accent;
+  cardCategory.textContent = p.category;
+  cardTitle.textContent = p.title;
+  cardSummary.textContent = p.description || p.summary;
+  cardFeatures.innerHTML = p.features.map((f) => `<li>${f}</li>`).join('');
+  cardContext.textContent = (p as { context?: string }).context ?? '';
+  cardContext.hidden = !(p as { context?: string }).context;
+  cardStack.innerHTML = p.stack.map((t) => `<span>${t}</span>`).join('');
+  cardLinks.innerHTML = p.links
+    .map((l) => `<a href="${l.url}" target="_blank" rel="noopener">${l.label} ↗</a>`).join('');
+  card.hidden = false;
+  gsap.fromTo(card, { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power2.out', overwrite: true });
+  document.getElementById('cardClose')!.focus({ preventScroll: true });
+}
+
+function closeCard() {
+  if (openIsland < 0) return;
+  dismissedIsland = openIsland;
+  openIsland = -1;
+  gsap.to(card, {
+    y: 20, opacity: 0, duration: 0.28, ease: 'power1.in', overwrite: true,
+    onComplete: () => { card.hidden = true; },
+  });
+}
+document.getElementById('cardClose')!.addEventListener('click', closeCard);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCard(); });
+
+/* ------------------------------------------------------------------ */
+/* Boat movement                                                       */
+/* ------------------------------------------------------------------ */
+const boatPos = new THREE.Vector3(0, 0, 18);
+const velocity = new THREE.Vector3();
+let heading = Math.PI; // facing -Z (toward island ring centre)
+let sailTarget: THREE.Vector3 | null = null;
+/* Vehicle-style drive state: signed forward speed (+ ahead, − reverse).
+   ←/→ (A/D) only change heading; ↑ (W) throttles, ↓ (S) brakes/reverses. */
+let speed = 0;
+const MAX_SPEED = 24;
+const REVERSE_MAX = 7;
+let steerVis = 0; // smoothed steering input, drives the wheel + rider lean
+let prevHeading = heading;
+let turnRateSmooth = 0;
+function wrapAngle(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+function setSailTarget(x: number, z: number) {
+  const len = Math.hypot(x, z);
+  const scale = len > WORLD_R ? WORLD_R / len : 1;
+  sailTarget = new THREE.Vector3(x * scale, 0, z * scale);
+  marker.position.set(sailTarget.x, 0.35, sailTarget.z);
+  marker.visible = true;
+  gsap.fromTo(marker.scale, { x: 0.4, y: 0.4, z: 0.4 }, { x: 1.6, y: 1.6, z: 1.6, duration: 0.45, ease: 'power2.out' });
+}
+
+function sailToIsland(idx: number) {
+  const isl = islands[idx];
+  setSailTarget(isl.def.x, isl.def.z);
+  showToast(`Sailing to ${isl.def.project.title}…`);
+  sailTo.value = '';
+}
+sailTo.addEventListener('change', () => {
+  if (sailTo.value !== '') sailToIsland(Number(sailTo.value));
+});
+
+/* Pointer: tap/click water to sail; drag to orbit camera. */
+const raycaster = new THREE.Raycaster();
+const waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let pointerDown: { x: number; y: number; t: number } | null = null;
+let dragging = false;
+
+canvas.addEventListener('pointerdown', (e) => {
+  pointerDown = { x: e.clientX, y: e.clientY, t: performance.now() };
+  dragging = false;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!pointerDown) return;
+  const dx = e.clientX - pointerDown.x;
+  const dy = e.clientY - pointerDown.y;
+  if (!dragging && Math.hypot(dx, dy) > 7) dragging = true;
+  if (dragging) {
+    camYaw -= e.movementX * 0.005;
+    camFreeUntil = performance.now() + 1800; // hold this view briefly, then chase resumes
+    camPitch = THREE.MathUtils.clamp(camPitch + e.movementY * 0.003, 0.14, 1.15);
+    pointerDown.x = e.clientX;
+    pointerDown.y = e.clientY;
+  }
+});
+canvas.addEventListener('pointerup', (e) => {
+  const wasDrag = dragging;
+  pointerDown = null;
+  dragging = false;
+  if (wasDrag || performance.now() - (e.timeStamp || 0) > 2000) return;
+  const ndc = new THREE.Vector2(
+    (e.clientX / window.innerWidth) * 2 - 1,
+    -(e.clientY / window.innerHeight) * 2 + 1,
+  );
+  raycaster.setFromCamera(ndc, camera);
+  const hit = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(waterPlane, hit)) {
+    setSailTarget(hit.x, hit.z);
+  }
+});
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.03, 10, 48);
+}, { passive: false });
+
+/* Keyboard driving: W/↑ throttle, S/↓ brake+reverse, A/D & ←/→ steer only. */
+const keys = new Set<string>();
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+    keys.add(k);
+    if ((e.target as HTMLElement)?.tagName !== 'SELECT') e.preventDefault();
+  }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+
+function waveHeight(x: number, z: number, t: number): number {
+  return (
+    Math.sin(x * 0.16 + t * 1.25) * 0.13 +
+    Math.cos(z * 0.13 + t * 0.9) * 0.13 +
+    Math.sin((x + z) * 0.07 + t * 0.55) * 0.1
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Camera follow                                                       */
+/* ------------------------------------------------------------------ */
+let camYaw = Math.PI; // starts behind the boat (camYaw == heading); chases heading as it changes
+let camFreeUntil = 0; // while now < this, the user is free-looking — don't auto-chase yet
+let camPitch = 0.34; // lower, cinematic angle — boat sits low-center, horizon/sky visible
+let camDist = 24;
+const camTarget = new THREE.Vector3().copy(boatPos);
+
+/* Test/debug hook: live boat position (also handy in devtools). */
+(window as unknown as { __boat?: THREE.Vector3 }).__boat = boatPos;
+
+/* ------------------------------------------------------------------ */
+/* Minimap / chart                                                     */
+/* ------------------------------------------------------------------ */
+const minimapCanvas = document.getElementById('minimap') as HTMLCanvasElement | null;
+const minimapCtx = minimapCanvas?.getContext('2d') ?? null;
+const MAP_WORLD_R = 125; // world units mapped to the chart edge
+
+function worldToMap(wx: number, wz: number, size: number): [number, number] {
+  const s = size / 2 / MAP_WORLD_R;
+  return [size / 2 + wx * s, size / 2 + wz * s];
+}
+
+function drawMinimap(t: number) {
+  if (!minimapCanvas || !minimapCtx) return;
+  const S = minimapCanvas.width;
+  const ctx = minimapCtx;
+  const grad = ctx.createLinearGradient(0, 0, 0, S);
+  grad.addColorStop(0, '#155e86');
+  grad.addColorStop(1, '#0b3550');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+
+  /* range rings + north marker */
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 2;
+  for (const rr of [0.4, 0.75, 1.0]) {
+    ctx.beginPath();
+    ctx.arc(S / 2, S / 2, (S / 2) * rr * 0.96, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.font = 'bold 20px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('N', S / 2, 26);
+
+  const scale = S / 2 / MAP_WORLD_R;
+
+  /* islands */
+  islands.forEach((isl, i) => {
+    const [x, y] = worldToMap(isl.def.x, isl.def.z, S);
+    const accent = isl.def.project.island.accent;
+    if (i === openIsland) {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, ISLAND_TRIGGER_R * scale + Math.sin(t * 5) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(x, y, ISLAND_COLLISION_R * scale * 0.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#0b1220';
+    ctx.font = 'bold 15px Inter, sans-serif';
+    ctx.fillText(isl.def.project.title.charAt(0), x, y + 5);
+  });
+
+  /* boat heading triangle */
+  const [bx, by] = worldToMap(boatPos.x, boatPos.z, S);
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading); // map y grows with world z
+  const px = -fz;
+  const py = fx;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#0b1220';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(bx + fx * 13, by + fz * 13);
+  ctx.lineTo(bx + px * 8 - fx * 8, by + py * 8 - fz * 8);
+  ctx.lineTo(bx - px * 8 - fx * 8, by - py * 8 - fz * 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+minimapCanvas?.addEventListener('click', (e) => {
+  const rect = minimapCanvas.getBoundingClientRect();
+  const S = minimapCanvas.width;
+  const scale = S / 2 / MAP_WORLD_R;
+  const mx = ((e.clientX - rect.left) / rect.width) * S;
+  const my = ((e.clientY - rect.top) / rect.height) * S;
+  setSailTarget((mx - S / 2) / scale, (my - S / 2) / scale);
+  showToast('Sailing to chart position…', 2000);
+});
+
+/* ------------------------------------------------------------------ */
+/* Loading overlay                                                     */
+/* ------------------------------------------------------------------ */
+let loadingHidden = false;
+function hideLoading() {
+  if (loadingHidden) return;
+  loadingHidden = true;
+  const el = document.getElementById('loading');
+  if (el) gsap.to(el, { opacity: 0, duration: 0.7, delay: 0.25, onComplete: () => el.remove() });
+  gsap.fromTo(camState, { dist: 58 }, { dist: 24, duration: 2.2, ease: 'power2.out' });
+  window.setTimeout(() => showToast('Hold W/↑ to throttle, A/D or ←/→ to steer — or click the water / chart to sail to 8 project islands + About, Experience & Certifications 🚤', 6500), 900);
+}
+const camState = { dist: camDist };
+window.setTimeout(hideLoading, 3500); // never trap the user on the loader
+
+/* ------------------------------------------------------------------ */
+/* Main loop                                                           */
+/* ------------------------------------------------------------------ */
+const clock = new THREE.Clock();
+const tmpV = new THREE.Vector3();
+const tmpV2 = new THREE.Vector3();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.08);
+  const t = clock.elapsedTime;
+
+  /* --- driving: ←/→ (A/D) only steer, ↑ (W) throttles, ↓ (S) brakes/reverses --- */
+  const leftKey = keys.has('a') || keys.has('arrowleft');
+  const rightKey = keys.has('d') || keys.has('arrowright');
+  const fwdKey = keys.has('w') || keys.has('arrowup');
+  const backKey = keys.has('s') || keys.has('arrowdown');
+  const hasKeys = leftKey || rightKey || fwdKey || backKey;
+  const steerInput = (leftKey ? 1 : 0) - (rightKey ? 1 : 0); // +1 = turning to port (left)
+
+  if (hasKeys) {
+    sailTarget = null;
+    marker.visible = false;
+    // Steering changes heading only — never strafes sideways. Full lock when
+    // underway, a gentle pivot when nearly stopped, flipped in reverse (car-like).
+    const authority = Math.abs(speed) > 0.5 ? 1 : 0.35;
+    const steerDir = speed < -0.3 ? -steerInput : steerInput;
+    heading = wrapAngle(heading + steerDir * 1.9 * authority * dt);
+    // Throttle / brake / reverse; releasing the keys lets drag coast to a stop.
+    if (fwdKey) {
+      speed = Math.min(speed + (speed < 0 ? 34 : 15) * dt, MAX_SPEED);
+    } else if (backKey) {
+      speed = Math.max(speed - 20 * dt, -REVERSE_MAX);
+    } else {
+      speed -= speed * Math.min(1, dt * 1.2);
+      if (Math.abs(speed) < 0.05) speed = 0;
+    }
+  } else if (sailTarget) {
+    // Autopilot: turn (rate-limited) toward the target and motor there,
+    // easing off as it approaches so it arrives gently.
+    const to = tmpV2.subVectors(sailTarget, boatPos); to.y = 0;
+    const dist = to.length();
+    if (dist < 1.4) {
+      sailTarget = null;
+      marker.visible = false;
+    } else {
+      const diff = wrapAngle(Math.atan2(to.x, to.z) - heading);
+      const maxTurn = 1.5 * dt;
+      heading = wrapAngle(heading + THREE.MathUtils.clamp(diff, -maxTurn, maxTurn));
+      const targetSpeed = Math.max(3, MAX_SPEED * 0.85) * Math.min(1, Math.max(dist / 16, 0.18));
+      speed += THREE.MathUtils.clamp(targetSpeed - speed, -18 * dt, 12 * dt);
+    }
+  } else {
+    // No input: coast down to a stop
+    speed -= speed * Math.min(1, dt * 1.2);
+    if (Math.abs(speed) < 0.05) speed = 0;
+  }
+
+  // Smoothed steering + turn rate, for the wheel, rider lean and hull banking
+  steerVis += (steerInput - steerVis) * Math.min(1, dt * 8);
+  const instantTurn = dt > 0 ? wrapAngle(heading - prevHeading) / dt : 0;
+  turnRateSmooth += (instantTurn - turnRateSmooth) * Math.min(1, dt * 5);
+  prevHeading = heading;
+
+  velocity.set(Math.sin(heading) * speed, 0, Math.cos(heading) * speed);
+  boatPos.addScaledVector(velocity, dt);
+
+  /* World bounds */
+  const r = Math.hypot(boatPos.x, boatPos.z);
+  if (r > WORLD_R) { boatPos.multiplyScalar(WORLD_R / r); }
+
+  /* Island collisions + proximity cards */
+  let nearestIdx = -1;
+  let nearestDist = Infinity;
+  for (let i = 0; i < islands.length; i++) {
+    const isl = islands[i];
+    const dx = boatPos.x - isl.def.x;
+    const dz = boatPos.z - isl.def.z;
+    const d = Math.hypot(dx, dz);
+    if (d < nearestDist) { nearestDist = d; nearestIdx = i; }
+    if (d < ISLAND_COLLISION_R && d > 0.001) {
+      boatPos.x = isl.def.x + (dx / d) * ISLAND_COLLISION_R;
+      boatPos.z = isl.def.z + (dz / d) * ISLAND_COLLISION_R;
+      const inward = velocity.clone().set(dx / d, 0, dz / d);
+      const radial = velocity.dot(new THREE.Vector3(dx / d, 0, dz / d));
+      if (radial < 0) velocity.sub(inward.multiplyScalar(radial));
+    }
+  }
+  // Re-derive forward speed after any collision push-out above
+  speed = velocity.x * Math.sin(heading) + velocity.z * Math.cos(heading);
+  if (nearestIdx >= 0 && nearestDist < ISLAND_TRIGGER_R) {
+    if (nearestIdx !== dismissedIsland) {
+      openCard(nearestIdx);
+      sailTarget = null;
+      marker.visible = false;
+    }
+  } else if (nearestDist > ISLAND_TRIGGER_R + 5) {
+    if (dismissedIsland === nearestIdx) dismissedIsland = -1;
+    if (openIsland >= 0) closeCard();
+  }
+
+  /* Heading + bobbing: heading is driven by steering above; here the hull
+     banks into turns, lifts as it planes at speed, and rides the waves. */
+  const speedNorm = THREE.MathUtils.clamp(Math.abs(speed) / MAX_SPEED, 0, 1);
+  const hF = waveHeight(boatPos.x, boatPos.z, t);
+  const hAhead = waveHeight(boatPos.x + Math.sin(heading) * 2, boatPos.z + Math.cos(heading) * 2, t);
+  const hSide = waveHeight(boatPos.x + Math.cos(heading) * 2, boatPos.z - Math.sin(heading) * 2, t);
+  const bank = THREE.MathUtils.clamp(-turnRateSmooth * speedNorm * 0.2, -0.28, 0.28);
+  const planingPitch = -speedNorm * 0.06; // negative x-rotation lifts the bow
+  boat.position.set(boatPos.x, hF + 0.15 + speedNorm * 0.22, boatPos.z);
+  boat.rotation.set(
+    THREE.MathUtils.clamp((hF - hAhead) * 0.35, -0.2, 0.2) + planingPitch,
+    heading,
+    THREE.MathUtils.clamp((hF - hSide) * 0.35, -0.22, 0.22) + bank,
+  );
+
+  /* Rider + controls follow the driving: wheel spins, student leans into
+     the turn and hunches with speed, propeller tracks the throttle. */
+  const boatParts = boat.userData as {
+    upper: THREE.Group; wheelSpin: THREE.Group; prop: THREE.Group;
+  };
+  boatParts.prop.rotation.z -= speed * dt * 5;
+  boatParts.wheelSpin.rotation.z = -steerVis * 1.6;
+  boatParts.upper.rotation.x = 0.14 + speedNorm * 0.12;
+  boatParts.upper.rotation.z = -steerVis * 0.16 * (0.3 + speedNorm * 0.7);
+
+  /* Wake ribbon, stern churn and bow/stern spray */
+  updateWaterEffects(t, dt);
+
+  /* Water + ambience */
+  (water.material as THREE.ShaderMaterial).uniforms['time'].value += dt * 0.55;
+  if (marker.visible) {
+    const s = 1.45 + Math.sin(t * 4) * 0.2;
+    marker.scale.set(s, s, s);
+    marker.position.y = 0.35 + waveHeight(marker.position.x, marker.position.z, t);
+  }
+  islands.forEach((isl, i) => {
+    (isl.ring.material as THREE.MeshBasicMaterial).opacity =
+      i === nearestIdx && nearestDist < ISLAND_TRIGGER_R + 6 ? 0.95 : 0.45 + Math.sin(t * 1.6 + i) * 0.12;
+    isl.beacon.rotation.y = t * 0.4 + i;
+    isl.labelEl.classList.toggle('near', i === nearestIdx && nearestDist < ISLAND_TRIGGER_R + 6);
+  });
+
+  /* Camera: chase view that swings behind the boat as its direction changes.
+     Dragging to look breaks the chase briefly; it eases back in afterwards. */
+  const dist = dragging || pointerDown ? camDist : camState.dist;
+  if (!dragging && !pointerDown && performance.now() > camFreeUntil && Math.abs(speed) > 0.8) {
+    const diff = wrapAngle(heading - camYaw); // camera behind boat <=> camYaw == heading
+    camYaw += diff * (1 - Math.exp(-dt * 2.6));
+  }
+  // Subtle speed sensation: field of view widens a touch as the boat planes
+  const targetFov = 55 + speedNorm * 7;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3);
+    camera.updateProjectionMatrix();
+  }
+  camTarget.lerp(tmpV2.set(boatPos.x, 2, boatPos.z), 1 - Math.exp(-dt * 4));
+  camera.position.set(
+    camTarget.x - Math.sin(camYaw) * Math.cos(camPitch) * dist,
+    camTarget.y + Math.sin(camPitch) * dist,
+    camTarget.z - Math.cos(camYaw) * Math.cos(camPitch) * dist,
+  );
+  camera.lookAt(camTarget);
+
+  /* Island labels */
+  islands.forEach((isl) => {
+    tmpV.copy(isl.anchor).project(camera);
+    if (tmpV.z > 1 || tmpV.z < -1) { isl.labelEl.style.display = 'none'; return; }
+    const x = (tmpV.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-tmpV.y * 0.5 + 0.5) * window.innerHeight;
+    if (x < -80 || x > window.innerWidth + 80 || y < 84 || y > window.innerHeight + 40) {
+      isl.labelEl.style.display = 'none';
+      return;
+    }
+    isl.labelEl.style.display = '';
+    isl.labelEl.style.left = `${x}px`;
+    isl.labelEl.style.top = `${y}px`;
+  });
+
+  if ((frameCounter++ & 1) === 0) drawMinimap(t);
+
+  renderer.render(scene, camera);
+}
+let frameCounter = 0;
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
