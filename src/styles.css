@@ -31,27 +31,43 @@ body.scene-page { overflow: hidden; height: 100dvh; }
 
 #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
 .island-label {
+  --island-accent: var(--accent);
   position: absolute;
-  transform: translate(-50%, -130%);
+  transform: translate(-50%, -135%);
   pointer-events: auto;
-  background: rgba(11, 18, 32, 0.72);
+  display: inline-flex; align-items: center; gap: 8px;
+  background: linear-gradient(135deg, rgba(8, 47, 73, 0.92), rgba(3, 105, 161, 0.85));
   color: #fff;
-  border: 0;
+  border: 2px solid var(--island-accent);
   border-radius: 999px;
-  padding: 4px 12px;
-  font: 600 12px/1.4 Inter, system-ui, sans-serif;
-  letter-spacing: 0.02em;
+  padding: 7px 18px 8px;
+  font: 600 16px/1.25 Fredoka, Inter, system-ui, sans-serif;
+  letter-spacing: 0.045em;
+  text-shadow: 0 1px 4px rgba(2, 20, 40, 0.55);
+  box-shadow: 0 8px 22px rgba(2, 32, 54, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.2s, transform 0.2s;
+  transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
 }
-.island-label:hover, .island-label:focus-visible { background: rgba(3, 105, 161, 0.92); }
-.island-label.near { background: var(--accent2); transform: translate(-50%, -170%) scale(1.12); }
+.island-label::before {
+  content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--island-accent);
+  box-shadow: 0 0 8px var(--island-accent), 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.island-label:hover, .island-label:focus-visible { background: linear-gradient(135deg, rgba(3, 105, 161, 0.97), rgba(2, 132, 199, 0.92)); transform: translate(-50%, -135%) scale(1.06); }
+.island-label.near {
+  background: linear-gradient(135deg, var(--accent2), rgba(124, 58, 237, 0.85));
+  border-color: #fff;
+  transform: translate(-50%, -175%) scale(1.18);
+  box-shadow: 0 10px 28px rgba(124, 58, 237, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+/* Display font for the big headings, matching the island labels */
+.identity-card h1, .project-card-3d h2, .loading-title { font-family: Fredoka, Inter, system-ui, sans-serif; }
 
 #loading {
   position: fixed; inset: 0; z-index: 20;
   display: grid; place-content: center; text-align: center;
-  background: linear-gradient(180deg, #7dd3fc, #0c4a6e);
+  background: linear-gradient(180deg, #1e2a5a 0%, #b3543f 55%, #f2a65a 100%);
   color: #fff;
 }
 .loading-title { font-size: 1.6rem; font-weight: 800; margin: 0; }

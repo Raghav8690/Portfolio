@@ -142,34 +142,36 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.78;
+renderer.toneMappingExposure = 0.85;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xd7ecf7, 110, 380);
+scene.fog = new THREE.Fog(0xf0b183, 95, 360); // warm peach haze at sunset
 
 const camera = new THREE.PerspectiveCamera(
   55, window.innerWidth / window.innerHeight, 0.1, 12000,
 );
 
+/* Sunset sun: just above the horizon, ahead-left of the starting view so the
+   opening shot looks straight down a glitter path toward the setting sun. */
 const sun = new THREE.Vector3();
-const phi = THREE.MathUtils.degToRad(90 - 42);
-const theta = THREE.MathUtils.degToRad(150);
+const phi = THREE.MathUtils.degToRad(90 - 5);
+const theta = THREE.MathUtils.degToRad(200);
 sun.setFromSphericalCoords(1, phi, theta);
 
-const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x2e6b4f, 0.9);
+const hemi = new THREE.HemisphereLight(0xffc98a, 0x2e4a66, 0.5);
 scene.add(hemi);
-const sunLight = new THREE.DirectionalLight(0xffffff, 1.6);
+const sunLight = new THREE.DirectionalLight(0xffa04d, 2.4);
 sunLight.position.copy(sun).multiplyScalar(200);
 scene.add(sunLight);
 
-/* Sky */
+/* Sky — low sun gives the Sky shader its orange horizon / pink upper sky */
 const sky = new Sky();
 sky.scale.setScalar(4500);
 const skyU = sky.material.uniforms as Record<string, { value: unknown }>;
-skyU['turbidity'].value = 6;
-skyU['rayleigh'].value = 1.8;
-skyU['mieCoefficient'].value = 0.004;
-skyU['mieDirectionalG'].value = 0.85;
+skyU['turbidity'].value = 8;
+skyU['rayleigh'].value = 2.2;
+skyU['mieCoefficient'].value = 0.01;
+skyU['mieDirectionalG'].value = 0.9;
 skyU['sunPosition'].value = sun;
 scene.add(sky);
 
@@ -187,13 +189,61 @@ const water = new Water(new THREE.PlaneGeometry(1200, 1200), {
   textureHeight: 512,
   waterNormals,
   sunDirection: sun.clone(),
-  sunColor: 0xffffff,
-  waterColor: 0x00648c,
+  sunColor: 0xffa04d,
+  waterColor: 0x00506e,
   distortionScale: 1.9,
   fog: true,
 });
 water.rotation.x = -Math.PI / 2;
 scene.add(water);
+
+/* Visible sun: layered glow sprites sitting on the horizon in the sun's
+   direction (the Sky shader's own disc is subtle at this exposure). */
+function makeGlowTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25, 'rgba(255,244,214,0.85)');
+  g.addColorStop(0.55, 'rgba(255,196,110,0.35)');
+  g.addColorStop(1, 'rgba(255,160,60,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+const glowTex = makeGlowTexture();
+function addSunSprite(scale: number, color: number, opacity: number) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  sprite.position.copy(sun).multiplyScalar(2600);
+  sprite.scale.setScalar(scale);
+  scene.add(sprite);
+  return sprite;
+}
+addSunSprite(1100, 0xff8c3b, 0.42); // wide warm halo
+addSunSprite(480, 0xffa64d, 0.65);  // inner glow
+addSunSprite(180, 0xffcf87, 0.95);  // bright core
+
+/* A few high cloud streaks catching the sunset colours */
+const cloudDefs: Array<[number, number, number, number, number]> = [
+  // azimuth°, elevation, distance, width, opacity
+  [205, 320, 2400, 1700, 0.16], [160, 420, 2600, 1400, 0.12], [245, 260, 2200, 1200, 0.14],
+  [120, 520, 2800, 1900, 0.1], [285, 380, 2500, 1500, 0.12], [30, 450, 2600, 1600, 0.08],
+  [330, 300, 2300, 1300, 0.1],
+];
+for (const [azimuth, elevation, dist, width, opacity] of cloudDefs) {
+  const az = THREE.MathUtils.degToRad(azimuth);
+  const cloud = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color: 0xffab7d, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  cloud.position.set(Math.sin(az) * dist, elevation, Math.cos(az) * dist);
+  cloud.scale.set(width, width * 0.16, 1);
+  scene.add(cloud);
+}
 
 /* ------------------------------------------------------------------ */
 /* Procedural low-poly speedboat                                       */
@@ -737,7 +787,7 @@ function updateWaterEffects(t: number, dt: number) {
 
   /* --- V-arms + bow foam ride with the boat, fading in with speed --- */
   for (const m of wakeMaterials) m.uniforms['uTime'].value = t;
-  const armStrength = speedNorm * 0.95;
+  const armStrength = speedNorm * 0.72;
   (wakeArmL.material as THREE.ShaderMaterial).uniforms['uStrength'].value = armStrength;
   (wakeArmR.material as THREE.ShaderMaterial).uniforms['uStrength'].value = armStrength;
   wakeArmL.position.y = churnY - 0.02;
@@ -803,6 +853,275 @@ marker.rotation.x = -Math.PI / 2;
 marker.position.y = 0.35;
 marker.visible = false;
 scene.add(marker);
+
+/* ------------------------------------------------------------------ */
+/* Wildlife: a dolphin pod that breaches beside the boat, and fish    */
+/* that jump near the boat and island shores. Splash rings mark every */
+/* entry and exit. Bow points along +Z for both models.               */
+/* ------------------------------------------------------------------ */
+interface Splash { mesh: THREE.Mesh; life: number; maxLife: number; base: number }
+const splashGeo = new THREE.RingGeometry(0.72, 1, 20);
+splashGeo.rotateX(-Math.PI / 2);
+const splashes: Splash[] = Array.from({ length: 16 }, () => {
+  const mesh = new THREE.Mesh(
+    splashGeo,
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  mesh.visible = false;
+  mesh.renderOrder = 3;
+  scene.add(mesh);
+  return { mesh, life: 0, maxLife: 1, base: 1 };
+});
+let splashCursor = 0;
+function spawnSplash(x: number, z: number, scale: number) {
+  const s = splashes[splashCursor];
+  splashCursor = (splashCursor + 1) % splashes.length;
+  s.life = s.maxLife = 0.65;
+  s.base = scale;
+  s.mesh.visible = true;
+  s.mesh.position.set(x, 0.18, z);
+  s.mesh.scale.setScalar(scale);
+}
+
+function buildDolphin(): THREE.Group {
+  const d = new THREE.Group();
+  const greyMat = new THREE.MeshStandardMaterial({ color: 0x7fa3c4, roughness: 0.45, metalness: 0.05, flatShading: true });
+  const paleMat = new THREE.MeshStandardMaterial({ color: 0x7d9bb8, roughness: 0.5, flatShading: true });
+
+  // Body: stretched sphere, vertex colours fading to a pale belly underneath
+  const bodyGeo = new THREE.SphereGeometry(0.5, 14, 10);
+  {
+    const p = bodyGeo.attributes.position;
+    const cols = new Float32Array(p.count * 3);
+    const top = new THREE.Color(0x7fa3c4);
+    const belly = new THREE.Color(0xe8f1f6);
+    const col = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const ny = p.getY(i) / 0.5; // -1 (belly) … 1 (back)
+      col.copy(belly).lerp(top, THREE.MathUtils.smoothstep(ny, -0.35, 0.45));
+      cols[i * 3] = col.r;
+      cols[i * 3 + 1] = col.g;
+      cols[i * 3 + 2] = col.b;
+    }
+    bodyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  }
+  bodyGeo.scale(0.8, 0.85, 2.7);
+  const body = new THREE.Mesh(
+    bodyGeo,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.05, flatShading: true }),
+  );
+  d.add(body);
+
+  // Snout (beak) pointing forward
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.75, 8), paleMat);
+  snout.rotation.x = Math.PI / 2;
+  snout.position.set(0, -0.03, 1.45);
+  d.add(snout);
+
+  // Dorsal fin, swept back
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.65, 4), greyMat);
+  dorsal.scale.set(0.28, 1, 0.85);
+  dorsal.position.set(0, 0.55, -0.25);
+  dorsal.rotation.x = -0.35;
+  d.add(dorsal);
+
+  // Pectoral fins
+  for (const side of [-1, 1]) {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 4), greyMat);
+    fin.scale.set(1, 1, 0.35);
+    fin.position.set(side * 0.45, -0.2, 0.75);
+    fin.rotation.set(0.4, side * 0.5, side * -2.1);
+    d.add(fin);
+  }
+
+  // Tail stock + horizontal fluke on a wagging pivot
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.02, -1.25);
+  const stock = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.85, 8), greyMat);
+  stock.rotation.x = -Math.PI / 2;
+  stock.position.z = -0.35;
+  tail.add(stock);
+  for (const side of [-1, 1]) {
+    const fluke = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 4), greyMat);
+    fluke.scale.set(1, 1, 0.3);
+    fluke.position.set(side * 0.42, 0, -0.78);
+    fluke.rotation.set(0, side * -0.45, side * (Math.PI / 2));
+    tail.add(fluke);
+  }
+  d.add(tail);
+  d.userData.tail = tail;
+
+  // Eyes
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), mat(0x0b1220, false, 0.4));
+    eye.position.set(side * 0.3, 0.08, 1.12);
+    d.add(eye);
+  }
+  d.scale.setScalar(1.35);
+  return d;
+}
+
+function buildFish(color: number): THREE.Group {
+  const fish = new THREE.Group();
+  const fishMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.35, flatShading: true });
+  const bodyGeo = new THREE.SphereGeometry(0.3, 10, 8);
+  bodyGeo.scale(0.55, 0.8, 1.9);
+  fish.add(new THREE.Mesh(bodyGeo, fishMat));
+  const tail = new THREE.Group();
+  tail.position.set(0, 0, -0.5);
+  const fin = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.45, 4), fishMat);
+  fin.scale.set(0.25, 1, 1);
+  fin.rotation.x = -Math.PI / 2;
+  fin.position.z = -0.2;
+  tail.add(fin);
+  fish.add(tail);
+  fish.userData.tail = tail;
+  const dorsalFin = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.3, 4), fishMat);
+  dorsalFin.scale.set(0.3, 1, 0.8);
+  dorsalFin.position.set(0, 0.26, -0.05);
+  fish.add(dorsalFin);
+  return fish;
+}
+
+interface DolphinState {
+  group: THREE.Group; tail: THREE.Group;
+  phase: number; cycle: number; breachDur: number;
+  side: number; height: number; leapSpeed: number; prevLt: number;
+}
+const dolphins: DolphinState[] = [];
+for (let i = 0; i < 4; i++) {
+  const group = buildDolphin();
+  group.visible = false;
+  scene.add(group);
+  dolphins.push({
+    group,
+    tail: group.userData.tail as THREE.Group,
+    phase: i * 1.85,
+    cycle: 6.5 + (i % 3) * 0.9,
+    breachDur: 1.15 + (i % 2) * 0.2,
+    side: (i % 2 === 0 ? 1 : -1) * (5.5 + Math.floor(i / 2) * 2.6),
+    height: 1.9 + (i % 3) * 0.35,
+    leapSpeed: 9 + (i % 3) * 1.5,
+    prevLt: 0,
+  });
+}
+
+interface FishState {
+  group: THREE.Group; tail: THREE.Group;
+  active: boolean; leapStart: number; dur: number; height: number;
+  nextLeap: number; fromX: number; fromZ: number; toX: number; toZ: number;
+}
+const fishColors = [0xb8c9d4, 0x9fb6c9, 0xf59e0b, 0x7dd3fc];
+const fishes: FishState[] = [];
+for (let i = 0; i < 12; i++) {
+  const group = buildFish(fishColors[i % fishColors.length]);
+  group.visible = false;
+  scene.add(group);
+  fishes.push({
+    group,
+    tail: group.userData.tail as THREE.Group,
+    active: false, leapStart: 0, dur: 0.8, height: 0.8,
+    nextLeap: 2 + i * 1.6, fromX: 0, fromZ: 0, toX: 0, toZ: 0,
+  });
+}
+
+function updateWildlife(t: number, dt: number) {
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  const rx = Math.cos(heading);
+  const rz = -Math.sin(heading);
+
+  /* --- dolphin pod: mostly underwater, breaching in arcs beside the boat --- */
+  for (const d of dolphins) {
+    const lt = (t + d.phase) % d.cycle;
+    const breachStart = d.cycle - d.breachDur;
+    if (lt >= breachStart) {
+      const p = (lt - breachStart) / d.breachDur;
+      const along = 7 + p * d.leapSpeed * d.breachDur;
+      const lateral = d.side * (1 - p * 0.25);
+      const px = boatPos.x + fx * along + rx * lateral;
+      const pz = boatPos.z + fz * along + rz * lateral;
+      const y = Math.sin(p * Math.PI) * d.height - 0.4;
+      d.group.position.set(px, y, pz);
+      d.group.rotation.set(-Math.cos(p * Math.PI) * 0.62, heading, Math.sin(p * Math.PI) * 0.12 * Math.sign(d.side));
+      d.group.visible = y > -0.55;
+      d.tail.rotation.y = Math.sin(t * 13 + d.phase * 4) * 0.35;
+      if (d.prevLt < breachStart) spawnSplash(px, pz, 1.2); // launch splash
+    } else {
+      d.group.visible = false;
+      const px = boatPos.x + fx * 7 + rx * d.side;
+      const pz = boatPos.z + fz * 7 + rz * d.side;
+      d.group.position.set(px, -1.3, pz);
+      if (d.prevLt >= breachStart) spawnSplash(px, pz, 1.35); // re-entry splash
+    }
+    d.prevLt = lt;
+  }
+
+  /* --- fish: short leaps near the boat or island shores --- */
+  for (let i = 0; i < fishes.length; i++) {
+    const f = fishes[i];
+    if (!f.active) {
+      if (t < f.nextLeap) continue;
+      // Pick a leap spot: near the boat, or off a random island's beach
+      let ax: number, az: number;
+      if (Math.random() < 0.55) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 9 + Math.random() * 12;
+        ax = boatPos.x + Math.cos(a) * r;
+        az = boatPos.z + Math.sin(a) * r;
+      } else {
+        const isl = islandDefs[Math.floor(Math.random() * islandDefs.length)];
+        const a = Math.random() * Math.PI * 2;
+        const r = 10.5 + Math.random() * 2;
+        ax = isl.x + Math.cos(a) * r;
+        az = isl.z + Math.sin(a) * r;
+      }
+      const dir = Math.random() * Math.PI * 2;
+      const dist = 3 + Math.random() * 2.5;
+      f.fromX = ax; f.fromZ = az;
+      f.toX = ax + Math.sin(dir) * dist;
+      f.toZ = az + Math.cos(dir) * dist;
+      f.active = true;
+      f.leapStart = t;
+      f.dur = 0.65 + Math.random() * 0.3;
+      f.height = 0.7 + Math.random() * 0.55;
+      f.group.visible = true;
+      spawnSplash(ax, az, 0.45);
+    }
+    const p = (t - f.leapStart) / f.dur;
+    if (p >= 1) {
+      f.active = false;
+      f.group.visible = false;
+      f.nextLeap = t + 4 + Math.random() * 6;
+      spawnSplash(f.toX, f.toZ, 0.55);
+      continue;
+    }
+    const x = f.fromX + (f.toX - f.fromX) * p;
+    const z = f.fromZ + (f.toZ - f.fromZ) * p;
+    const y = Math.sin(p * Math.PI) * f.height - 0.18;
+    f.group.position.set(x, y, z);
+    f.group.rotation.set(
+      -Math.cos(p * Math.PI) * 0.9,
+      Math.atan2(f.toX - f.fromX, f.toZ - f.fromZ),
+      0,
+    );
+    f.tail.rotation.y = Math.sin(t * 18 + i * 1.7) * 0.5;
+  }
+
+  /* --- splash rings expand and fade --- */
+  for (const s of splashes) {
+    if (s.life <= 0) continue;
+    s.life -= dt;
+    if (s.life <= 0) {
+      s.mesh.visible = false;
+      continue;
+    }
+    const f = 1 - s.life / s.maxLife;
+    s.mesh.scale.setScalar(s.base * (1 + f * 1.7));
+    s.mesh.position.y = waveHeight(s.mesh.position.x, s.mesh.position.z, t) + 0.14;
+    (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - f) * 0.45;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Islands                                                             */
@@ -1149,6 +1468,7 @@ const islands: Island[] = islandDefs.map((def, idx) => {
   labelEl.className = 'island-label';
   labelEl.type = 'button';
   labelEl.textContent = def.project.title;
+  labelEl.style.setProperty('--island-accent', def.project.island.accent);
   labelEl.setAttribute('aria-label', `Sail to ${def.project.title}`);
   labelEl.addEventListener('click', () => sailToIsland(idx));
   labelsRoot.appendChild(labelEl);
@@ -1576,6 +1896,9 @@ function animate() {
 
   /* Wake ribbon, stern churn and bow/stern spray */
   updateWaterEffects(t, dt);
+
+  /* Dolphins breaching beside the boat + jumping fish */
+  updateWildlife(t, dt);
 
   /* Water + ambience */
   (water.material as THREE.ShaderMaterial).uniforms['time'].value += dt * 0.55;
