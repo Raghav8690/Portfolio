@@ -6,9 +6,18 @@
     "email": "rajrahul32686@gmail.com",
     "summary": "Motivated AI/ML engineer working across computer vision, NLP, agentic systems and full-stack development — focused on solving practical problems, from real-time face analytics and multi-agent research systems to explainable banking intelligence.",
     "links": [
-      { "label": "GitHub", "url": "https://github.com/Raghav8690" },
-      { "label": "LeetCode", "url": "https://leetcode.com/Rahul_8690" },
-      { "label": "Email", "url": "mailto:rajrahul32686@gmail.com" }
+      {
+        "label": "GitHub",
+        "url": "https://github.com/Raghav8690"
+      },
+      {
+        "label": "LeetCode",
+        "url": "https://leetcode.com/Rahul_8690"
+      },
+      {
+        "label": "Email",
+        "url": "mailto:rajrahul32686@gmail.com"
+      }
     ],
     "resume_url": "/resume.pdf"
   },
@@ -32,9 +41,21 @@
         "Issue timelines and resolution tracking",
         "Offline-first architecture with queued actions, optimistic updates and sync on reconnection"
       ],
-      "stack": ["Flutter", "Local Database", "FastAPI (planned)"],
-      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
-      "island": { "tree": "palm", "accent": "#f59e0b" }
+      "stack": [
+        "Flutter",
+        "Local Database",
+        "FastAPI (planned)"
+      ],
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Raghav8690"
+        }
+      ],
+      "island": {
+        "tree": "palm",
+        "accent": "#f59e0b"
+      }
     },
     {
       "id": "smart-detection",
@@ -50,9 +71,25 @@
         "Temporal matching rules to reduce duplicate counting",
         "Centralised storage and structured analytics records"
       ],
-      "stack": ["Python", "Flutter", "FastAPI", "OpenCV", "InsightFace", "DeepFace", "Supabase"],
-      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
-      "island": { "tree": "pine", "accent": "#22d3ee" }
+      "stack": [
+        "Python",
+        "Flutter",
+        "FastAPI",
+        "OpenCV",
+        "InsightFace",
+        "DeepFace",
+        "Supabase"
+      ],
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Raghav8690"
+        }
+      ],
+      "island": {
+        "tree": "pine",
+        "accent": "#22d3ee"
+      }
     },
     {
       "id": "legalshield",
@@ -67,10 +104,24 @@
         "Jurisdiction-aware assistance (IN, US, UK, CA, AU)",
         "Safety guardrails, disclaimers and escalation guidance"
       ],
-      "stack": ["GitAgent Standard", "Clawless", "JavaScript", "Agent YAML", "Anthropic API"],
+      "stack": [
+        "GitAgent Standard",
+        "Clawless",
+        "JavaScript",
+        "Agent YAML",
+        "Anthropic API"
+      ],
       "context": "GitAgent Hackathon — Social Impact category · MIT-licensed",
-      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
-      "island": { "tree": "oak", "accent": "#a78bfa" }
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Raghav8690"
+        }
+      ],
+      "island": {
+        "tree": "oak",
+        "accent": "#a78bfa"
+      }
     },
     {
       "id": "research-agent",
@@ -86,9 +137,29 @@
         "Semantic Scholar and Crossref integrations",
         "Persistent structured paper records and citation graphs"
       ],
-      "stack": ["Python", "FastAPI", "LangChain", "Gemini API", "SQLite", "Semantic Scholar", "Crossref"],
-      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
-      "island": { "tree": "pine", "accent": "#34d399" }
+      "stack": [
+        "Python",
+        "FastAPI",
+        "LangChain",
+        "Gemini API",
+        "SQLite",
+        "Semantic Scholar",
+        "Crossref"
+      ],
+      "links": [
+        {
+          "label": "Live — Resolve.ai",
+          "url": "https://resolve-ai-five.vercel.app/"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Raghav8690"
+        }
+      ],
+      "island": {
+        "tree": "pine",
+        "accent": "#34d399"
+      }
     },
     {
       "id": "smartstocktrend",
@@ -103,9 +174,30 @@
         "Coverage of AAPL, SUZLON and NHPC",
         "Interactive visualisation of trends and model outputs"
       ],
-      "stack": ["Python", "Streamlit", "TensorFlow/Keras", "LSTM", "BiLSTM", "NLP", "Financial PhraseBank", "yfinance"],
-      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
-      "island": { "tree": "oak", "accent": "#f472b6" }
+      "stack": [
+        "Python",
+        "Streamlit",
+        "TensorFlow/Keras",
+        "LSTM",
+        "BiLSTM",
+        "NLP",
+        "Financial PhraseBank",
+        "yfinance"
+      ],
+      "links": [
+        {
+          "label": "Live Demo",
+          "url": "https://smartstocktrend.streamlit.app/"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Raghav8690"
+        }
+      ],
+      "island": {
+        "tree": "oak",
+        "accent": "#f472b6"
+      }
     },
     {
       "id": "nirikshak",
@@ -121,13 +213,29 @@
         "Translation of predictive outputs into actionable banking insights",
         "End-to-end demo presented to SBI technical and decision-making teams"
       ],
-      "stack": ["AI/ML", "Explainable AI (XAI)", "Predictive Analytics"],
-      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
-      "island": { "tree": "palm", "accent": "#60a5fa" }
+      "stack": [
+        "AI/ML",
+        "Explainable AI (XAI)",
+        "Predictive Analytics"
+      ],
+      "links": [
+        {
+          "label": "Live Demo",
+          "url": "https://nirakshak-ai-two.vercel.app/"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Raghav8690"
+        }
+      ],
+      "island": {
+        "tree": "palm",
+        "accent": "#60a5fa"
+      }
     },
     {
       "id": "gamehub",
-      "title": "GameHub",
+      "title": "PlayRoom",
       "category": "Web · 3D · Game Development",
       "summary": "A web-based game hub built from scratch where players can play games online for free, integrating Three.js rendering with Jolt physics simulation.",
       "description": "Browser game hub combining open-source libraries — Three.js for 3D rendering and Jolt Physics for simulation — into a free-to-play online experience, no downloads required.",
@@ -137,9 +245,26 @@
         "Physics simulation with Jolt Physics",
         "Built from scratch — engine integration and game assembly"
       ],
-      "stack": ["Three.js", "Jolt Physics", "JavaScript", "WebGL"],
-      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
-      "island": { "tree": "oak", "accent": "#fb923c" }
+      "stack": [
+        "Three.js",
+        "Jolt Physics",
+        "JavaScript",
+        "WebGL"
+      ],
+      "links": [
+        {
+          "label": "Play Live",
+          "url": "https://playroom.gamingworld.workers.dev/"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Raghav8690"
+        }
+      ],
+      "island": {
+        "tree": "oak",
+        "accent": "#fb923c"
+      }
     },
     {
       "id": "langgraph-chatbot",
@@ -154,9 +279,23 @@
         "LLM fallback strategies for reliability",
         "LangGraph-based agent orchestration"
       ],
-      "stack": ["LangGraph", "RAG", "LLMs", "OCR", "Python"],
-      "links": [{ "label": "GitHub", "url": "https://github.com/Raghav8690" }],
-      "island": { "tree": "pine", "accent": "#2dd4bf" }
+      "stack": [
+        "LangGraph",
+        "RAG",
+        "LLMs",
+        "OCR",
+        "Python"
+      ],
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Raghav8690"
+        }
+      ],
+      "island": {
+        "tree": "pine",
+        "accent": "#2dd4bf"
+      }
     }
   ],
   "experience": [
@@ -165,7 +304,12 @@
       "company": "Real Value Infospace",
       "location": "Hybrid",
       "period": "16 Nov 2026 – Present",
-      "tech": ["Elasticsearch", "Semantic Search", "AWS (EC2)", "LangGraph"],
+      "tech": [
+        "Elasticsearch",
+        "Semantic Search",
+        "AWS (EC2)",
+        "LangGraph"
+      ],
       "highlights": [
         "Implemented Elasticsearch-based semantic search on company data, including geo queries for location-aware retrieval",
         "Deployed and hosted search and AI services on AWS (EC2)",
@@ -177,7 +321,11 @@
       "company": "Vidyarthi Mitra",
       "location": "Mumbai, India",
       "period": "10 Dec 2025 – 10 Jan 2026",
-      "tech": ["Python", "Pandas", "Data Pipelines"],
+      "tech": [
+        "Python",
+        "Pandas",
+        "Data Pipelines"
+      ],
       "highlights": [
         "Engineered end-to-end Python data-preprocessing pipelines with Pandas, reducing manual cleaning effort by 60%"
       ]
@@ -187,7 +335,12 @@
       "company": "Bharat Tele Clinic",
       "location": "Virtual · Remote",
       "period": "Aug 2025 – Nov 2025",
-      "tech": ["InsightFace", "DeepFace", "Computer Vision", "Model Deployment"],
+      "tech": [
+        "InsightFace",
+        "DeepFace",
+        "Computer Vision",
+        "Model Deployment"
+      ],
       "highlights": [
         "Developed a computer-vision prototype using InsightFace and DeepFace CNNs to estimate audience parameters from video feeds",
         "Drove the end-to-end model lifecycle and deployed across 10 real-world devices, generating 10,000+ labelled data points"
@@ -195,10 +348,60 @@
     }
   ],
   "skills": [
-    { "group": "Languages & Core", "items": ["Python", "SQL", "Data Structures & Algorithms", "DBMS", "OOPS"] },
-    { "group": "ML & AI", "items": ["TensorFlow", "Keras", "scikit-learn", "CNNs", "LSTM", "BiLSTM", "NLP", "Computer Vision (OpenCV, InsightFace, DeepFace)", "Agentic AI (LangGraph, n8n)", "RAG", "Semantic Search", "OCR", "Explainable AI"] },
-    { "group": "Data & Analytics", "items": ["EDA", "Feature Engineering", "Pandas", "NumPy", "Matplotlib", "Plotly", "Power BI", "Tableau"] },
-    { "group": "Platforms & Tools", "items": ["PostgreSQL", "Elasticsearch", "AWS (EC2)", "Docker", "FastAPI", "Git/GitHub", "Streamlit", "Flutter"] }
+    {
+      "group": "Languages & Core",
+      "items": [
+        "Python",
+        "SQL",
+        "Data Structures & Algorithms",
+        "DBMS",
+        "OOPS"
+      ]
+    },
+    {
+      "group": "ML & AI",
+      "items": [
+        "TensorFlow",
+        "Keras",
+        "scikit-learn",
+        "CNNs",
+        "LSTM",
+        "BiLSTM",
+        "NLP",
+        "Computer Vision (OpenCV, InsightFace, DeepFace)",
+        "Agentic AI (LangGraph, n8n)",
+        "RAG",
+        "Semantic Search",
+        "OCR",
+        "Explainable AI"
+      ]
+    },
+    {
+      "group": "Data & Analytics",
+      "items": [
+        "EDA",
+        "Feature Engineering",
+        "Pandas",
+        "NumPy",
+        "Matplotlib",
+        "Plotly",
+        "Power BI",
+        "Tableau"
+      ]
+    },
+    {
+      "group": "Platforms & Tools",
+      "items": [
+        "PostgreSQL",
+        "Elasticsearch",
+        "AWS (EC2)",
+        "Docker",
+        "FastAPI",
+        "Git/GitHub",
+        "Streamlit",
+        "Flutter"
+      ]
+    }
   ],
   "education": [
     {
@@ -215,9 +418,17 @@
     }
   ],
   "certifications": [
-    { "title": "3rd Place — Datathon (S4DS, TCET)" },
-    { "title": "Data Visualisation: Empowering Business with Effective Insights" },
-    { "title": "PostgreSQL Bootcamp (Udemy) — 67-hour certificate course, Dec 2024" },
-    { "title": "Python Workshop (TCET EWPPC 2024)" }
+    {
+      "title": "3rd Place — Datathon (S4DS, TCET)"
+    },
+    {
+      "title": "Data Visualisation: Empowering Business with Effective Insights"
+    },
+    {
+      "title": "PostgreSQL Bootcamp (Udemy) — 67-hour certificate course, Dec 2024"
+    },
+    {
+      "title": "Python Workshop (TCET EWPPC 2024)"
+    }
   ]
 }

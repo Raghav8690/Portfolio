@@ -29,12 +29,18 @@
     </span>
   </header>
 
+  <div id="progressHud" class="progress-hud" role="status" aria-label="Islands explored progress">
+    <span id="progressText">🧭 0/11 islands explored</span>
+    <span class="progress-bar"><span id="progressFill" class="progress-fill"></span></span>
+  </div>
+
   <nav class="hud hud-top-right" aria-label="Portfolio controls">
     <label class="sail-label" for="sailTo">Sail to
       <select id="sailTo" aria-label="Sail to an island — project, about, experience or certifications">
         <option value="">Choose an island…</option>
       </select>
     </label>
+    <button id="dayNightToggle" class="hud-link hud-btn" type="button" aria-label="Toggle day and night">🌙 Night</button>
     <a class="hud-link" href="/list.html">Prefer a list?</a>
     <a class="hud-link" href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
   </nav>
@@ -50,6 +56,18 @@
     <strong>Drag</strong> to look · <strong>Scroll</strong> to zoom
   </p>
 
+  <div id="joystick" class="joystick" aria-hidden="true"><div id="joyKnob" class="joy-knob"></div></div>
+
+  <div id="welcome" class="welcome" role="dialog" aria-label="Welcome — press to set sail">
+    <div class="welcome-card">
+      <p class="welcome-kicker">🏝️ Rahul's 3D Portfolio</p>
+      <h1>Set sail through my projects</h1>
+      <p class="welcome-sub">Every island is a project, a chapter, a story. Sail up to one and its page opens right here — or chase the dolphins, they love an audience. 🐬</p>
+      <button id="setSailBtn" class="welcome-btn" type="button">⛵ Press to set sail</button>
+      <p class="welcome-hint">Psst… a message drifts in a bottle somewhere out there. Find it. 🍾</p>
+    </div>
+  </div>
+
   <div id="toast" role="status" aria-live="polite"></div>
 
   <article id="card" class="project-card-3d" aria-live="polite" aria-labelledby="cardTitle" hidden>
@@ -64,7 +82,8 @@
     <div class="card-body">
       <p id="cardSummary" class="card-summary"></p>
       <p id="cardContext" class="card-context" hidden></p>
-      <h3 class="card-section-title">Highlights</h3>
+      <div id="cardGroups" hidden></div>
+      <h3 id="cardFeaturesTitle" class="card-section-title">Highlights</h3>
       <ul id="cardFeatures" class="card-features"></ul>
       <h3 id="cardStackTitle" class="card-section-title">Stack</h3>
       <p id="cardStack" class="tags"></p>

@@ -124,6 +124,40 @@ const islandDefs = projectsAndInfo.map((p, i) => {
   };
 });
 
+/* Treasure island: hidden in the middle of the chart until the sailor has
+   explored a few islands, then it unlocks with its contact card. */
+const contactDef: IslandDef = {
+  id: 'contact',
+  title: 'Contact Me',
+  category: 'Treasure Island · Say hello',
+  summary: `You found it — the treasure island. I'm ${resume.basics.name}, an AI/ML engineer from ${resume.basics.location} who builds vision, NLP and agentic systems. Fastest way to reach me is email; my code lives on GitHub and my problem-solving on LeetCode.`,
+  description: `You found it — the treasure island. I'm ${resume.basics.name}, an AI/ML engineer from ${resume.basics.location} who builds vision, NLP and agentic systems. Fastest way to reach me is email; my code lives on GitHub and my problem-solving on LeetCode.`,
+  features: [
+    `Email: ${resume.basics.email}`,
+    `Location: ${resume.basics.location}`,
+    `Open to AI/ML roles, internships and collaborations`,
+  ],
+  stack: [],
+  links: [
+    { label: 'Email Me', url: `mailto:${resume.basics.email}` },
+    ...resume.basics.links.filter((l) => l.label !== 'Email'),
+  ],
+  island: { tree: 'palm', accent: '#facc15' },
+};
+projectsAndInfo.push(contactDef);
+const CONTACT_IDX = projectsAndInfo.length - 1;
+const TOTAL_EXPLORABLE = islandDefs.length;
+const CONTACT_POS = { x: 0, z: -34 };
+const CONTACT_UNLOCK_AT = 4;
+
+/* Exploration progress, persisted across visits */
+const explored = new Set<string>();
+try {
+  for (const id of JSON.parse(localStorage.getItem('exploredIslands') || '[]') as string[]) explored.add(id);
+} catch { /* first visit or storage unavailable */ }
+let contactUnlocked = explored.size >= CONTACT_UNLOCK_AT;
+let contactWarned = false;
+
 /* Seeded random so every island looks the same on every load. */
 function mulberry32(seed: number) {
   return () => {
@@ -220,12 +254,104 @@ function addSunSprite(scale: number, color: number, opacity: number) {
   }));
   sprite.position.copy(sun).multiplyScalar(2600);
   sprite.scale.setScalar(scale);
+  (sprite.material as THREE.SpriteMaterial).userData.baseOp = opacity;
   scene.add(sprite);
   return sprite;
 }
-addSunSprite(1100, 0xff8c3b, 0.42); // wide warm halo
-addSunSprite(480, 0xffa64d, 0.65);  // inner glow
-addSunSprite(180, 0xffcf87, 0.95);  // bright core
+const sunSprites = [
+  addSunSprite(1100, 0xff8c3b, 0.42), // wide warm halo
+  addSunSprite(480, 0xffa64d, 0.65),  // inner glow
+  addSunSprite(180, 0xffcf87, 0.95),  // bright core
+];
+
+/* Day/night: blend the whole scene between the sunset look (above) and a
+   lantern-lit night (sun below the horizon, moonlight, stars). Lantern
+   glow materials register themselves in lanternGlowMats as they are built. */
+const lanternGlowMats: THREE.SpriteMaterial[] = [];
+const cloudMats: THREE.SpriteMaterial[] = [];
+const sunsetDir = sun.clone();
+const moonDir = new THREE.Vector3().setFromSphericalCoords(
+  1, THREE.MathUtils.degToRad(90 - 38), THREE.MathUtils.degToRad(60),
+);
+const lightDir = sunsetDir.clone();
+const NC = {
+  fogDay: new THREE.Color(0xf0b183), fogNight: new THREE.Color(0x14263f),
+  lightDay: new THREE.Color(0xffa04d), lightNight: new THREE.Color(0xbcd3ff),
+  waterDay: new THREE.Color(0xffa04d), waterNight: new THREE.Color(0xafc4e8),
+  hemiDay: new THREE.Color(0xffc98a), hemiNight: new THREE.Color(0x35507a),
+  groundDay: new THREE.Color(0x2e4a66), groundNight: new THREE.Color(0x101826),
+  cloudDay: new THREE.Color(0xffab7d), cloudNight: new THREE.Color(0x5a6f96),
+};
+const moonSprites: THREE.Sprite[] = [];
+for (const [scale, color, opacity] of [[520, 0x8fb4e8, 0.3], [175, 0xeaf2ff, 0.95]] as const) {
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  moon.position.copy(moonDir).multiplyScalar(2600);
+  moon.scale.setScalar(scale);
+  moon.material.userData.baseOp = opacity;
+  scene.add(moon);
+  moonSprites.push(moon);
+}
+const starMat = new THREE.PointsMaterial({
+  color: 0xffffff, size: 1.8, sizeAttenuation: false,
+  transparent: true, opacity: 0, depthWrite: false, fog: false,
+});
+{
+  const starPos = new Float32Array(700 * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < 700; i++) {
+    do {
+      v.set(Math.random() * 2 - 1, Math.random(), Math.random() * 2 - 1).normalize();
+    } while (v.y < 0.08);
+    v.multiplyScalar(3900);
+    starPos.set([v.x, v.y, v.z], i * 3);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const stars = new THREE.Points(starGeo, starMat);
+  stars.frustumCulled = false;
+  scene.add(stars);
+}
+function applyNightBlend(v: number) {
+  const skyPhi = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(85, 100, v));
+  sun.setFromSphericalCoords(1, skyPhi, THREE.MathUtils.degToRad(200));
+  skyU['sunPosition'].value = sun;
+  skyU['turbidity'].value = THREE.MathUtils.lerp(8, 2, v);
+  skyU['rayleigh'].value = THREE.MathUtils.lerp(2.2, 0.6, v);
+  skyU['mieCoefficient'].value = THREE.MathUtils.lerp(0.01, 0.002, v);
+  lightDir.lerpVectors(sunsetDir, moonDir, v).normalize();
+  sunLight.position.copy(lightDir).multiplyScalar(200);
+  sunLight.intensity = THREE.MathUtils.lerp(2.4, 0.75, v);
+  sunLight.color.lerpColors(NC.lightDay, NC.lightNight, v);
+  hemi.intensity = THREE.MathUtils.lerp(0.5, 0.16, v);
+  hemi.color.lerpColors(NC.hemiDay, NC.hemiNight, v);
+  hemi.groundColor.lerpColors(NC.groundDay, NC.groundNight, v);
+  const fog = scene.fog as THREE.Fog;
+  fog.color.lerpColors(NC.fogDay, NC.fogNight, v);
+  fog.near = THREE.MathUtils.lerp(95, 60, v);
+  fog.far = THREE.MathUtils.lerp(360, 300, v);
+  renderer.toneMappingExposure = THREE.MathUtils.lerp(0.85, 0.72, v);
+  const wu = (water.material as THREE.ShaderMaterial).uniforms;
+  (wu['sunColor'].value as THREE.Color).lerpColors(NC.waterDay, NC.waterNight, v);
+  (wu['sunDirection'].value as THREE.Vector3).copy(lightDir);
+  for (const s of sunSprites) {
+    const m = s.material as THREE.SpriteMaterial;
+    m.opacity = (m.userData.baseOp as number) * (1 - v);
+  }
+  for (const s of moonSprites) {
+    const m = s.material as THREE.SpriteMaterial;
+    m.opacity = (m.userData.baseOp as number) * v;
+  }
+  for (const m of cloudMats) {
+    m.opacity = (m.userData.baseOp as number) * (1 - v * 0.75);
+    m.color.lerpColors(NC.cloudDay, NC.cloudNight, v);
+  }
+  starMat.opacity = v * 0.9;
+  for (const m of lanternGlowMats) m.opacity = v * 0.85;
+}
+applyNightBlend(0);
 
 /* A few high cloud streaks catching the sunset colours */
 const cloudDefs: Array<[number, number, number, number, number]> = [
@@ -242,6 +368,8 @@ for (const [azimuth, elevation, dist, width, opacity] of cloudDefs) {
   }));
   cloud.position.set(Math.sin(az) * dist, elevation, Math.cos(az) * dist);
   cloud.scale.set(width, width * 0.16, 1);
+  (cloud.material as THREE.SpriteMaterial).userData.baseOp = opacity;
+  cloudMats.push(cloud.material as THREE.SpriteMaterial);
   scene.add(cloud);
 }
 
@@ -508,6 +636,25 @@ function buildBoat(): THREE.Group {
   }
   motor.add(prop);
   boat.add(motor);
+
+  // Stern lantern — glows softly at night (registered with the scene lanterns)
+  const lanternPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.8, 5), darkMat);
+  lanternPost.position.set(0, 2.0, -2.35);
+  boat.add(lanternPost);
+  const lanternBall = new THREE.Mesh(
+    new THREE.SphereGeometry(0.17, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 1.4 }),
+  );
+  lanternBall.position.set(0, 2.45, -2.35);
+  boat.add(lanternBall);
+  const lanternGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color: 0xffb45e, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  lanternGlow.position.copy(lanternBall.position);
+  lanternGlow.scale.setScalar(3.2);
+  boat.add(lanternGlow);
+  lanternGlowMats.push(lanternGlow.material as THREE.SpriteMaterial);
 
   boat.scale.setScalar(1.12);
   boat.userData = { rider, upper, wheelSpin, prop };
@@ -1306,6 +1453,365 @@ function buildTree(kind: string, rand: () => number): THREE.Group {
   return tree;
 }
 
+/* Island personalities: each project island gets a landmark that hints at
+   what the project does. Fallback kinds (lighthouse/hut/stones/crystal)
+   come from buildProp below. */
+function buildLensLighthouse(accent: string): THREE.Group {
+  const g = new THREE.Group();
+  const accentHex = new THREE.Color(accent).getHex();
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.2, 3.6, 12), mat(0xf8fafc));
+  tower.position.y = 1.8;
+  g.add(tower);
+  for (const [y, r] of [[1.1, 1.08], [2.3, 0.97]] as const) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.06, 0.55, 12), mat(accentHex));
+    band.position.y = y;
+    g.add(band);
+  }
+  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.22, 12), mat(0x1f2937));
+  gallery.position.y = 3.7;
+  g.add(gallery);
+  // Camera-lens housing on the seaward side of the lamp room
+  const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.55, 14), mat(0x111827, true, 0.35));
+  housing.rotation.x = Math.PI / 2;
+  housing.position.set(0, 4.35, 0.55);
+  g.add(housing);
+  const lens = new THREE.Mesh(
+    new THREE.CircleGeometry(0.56, 20),
+    new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x22d3ee, emissiveIntensity: 1.1, roughness: 0.15 }),
+  );
+  lens.position.set(0, 4.35, 0.84);
+  g.add(lens);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.09, 8, 20), mat(0x334155, false, 0.3));
+  rim.position.set(0, 4.35, 0.84);
+  g.add(rim);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.85, 12), mat(0xdc2626));
+  cap.position.y = 5.05;
+  g.add(cap);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.0, 0.08), mat(0x334155));
+  door.position.set(0, 0.55, 1.16);
+  g.add(door);
+  return g;
+}
+
+function buildCourthouse(): THREE.Group {
+  const g = new THREE.Group();
+  const stoneMat = mat(0xe7e5e4, true, 0.7);
+  const marbleMat = mat(0xf8fafc, true, 0.45);
+  // Steps
+  [[4.6, 0.14], [4.0, 0.42], [3.4, 0.7]].forEach(([w, y], i) => {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, 2.7), stoneMat);
+    step.position.set(0, y, 0.4 - i * 0.1);
+    g.add(step);
+  });
+  // Podium + back wall + door
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.9, 1.9), stoneMat);
+  podium.position.set(0, 1.3, -0.35);
+  g.add(podium);
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.0, 0.3), mat(0x7c4a2d));
+  backWall.position.set(0, 2.6, -1.15);
+  g.add(backWall);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.1), mat(0x451a03));
+  door.position.set(0, 2.3, -0.95);
+  g.add(door);
+  // Columns
+  for (const sx of [-1.35, -0.45, 0.45, 1.35]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 2.0, 10), marbleMat);
+    col.position.set(sx, 2.55, 0.55);
+    g.add(col);
+    const capital = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.16, 0.44), marbleMat);
+    capital.position.set(sx, 3.55, 0.55);
+    g.add(capital);
+  }
+  // Entablature + triangular pediment
+  const ent = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.45, 2.1), marbleMat);
+  ent.position.set(0, 3.7, -0.1);
+  g.add(ent);
+  const tri = new THREE.Shape();
+  tri.moveTo(-2.0, 0);
+  tri.lineTo(2.0, 0);
+  tri.lineTo(0, 1.0);
+  tri.closePath();
+  const pediment = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(tri, { depth: 1.9, bevelEnabled: false }),
+    stoneMat,
+  );
+  pediment.position.set(0, 3.92, -1.05);
+  g.add(pediment);
+  // Scales of justice on top
+  const goldMat = mat(0xf59e0b, false, 0.35);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), goldMat);
+  pole.position.set(0, 5.35, 0);
+  g.add(pole);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.08), goldMat);
+  beam.position.set(0, 5.85, 0);
+  g.add(beam);
+  for (const sx of [-0.8, 0.8]) {
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 4), goldMat);
+    chain.position.set(sx, 5.62, 0);
+    g.add(chain);
+    const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.12, 0.16, 10), goldMat);
+    pan.position.set(sx, 5.38, 0);
+    g.add(pan);
+  }
+  return g;
+}
+
+function buildFactory(): THREE.Group {
+  const g = new THREE.Group();
+  const hall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.7, 2.4), mat(0x64748b, true, 0.7));
+  hall.position.y = 0.85;
+  g.add(hall);
+  // Sawtooth roof ridges
+  for (let i = 0; i < 3; i++) {
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.16, 0.8), mat(0x475569, true, 0.6));
+    ridge.position.set(0, 1.95, -0.8 + i * 0.8);
+    ridge.rotation.x = -0.55;
+    g.add(ridge);
+  }
+  // Chimney with drifting smoke puffs
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.44, 2.7, 10), mat(0xb45309));
+  chimney.position.set(1.35, 2.3, -0.7);
+  g.add(chimney);
+  const chimneyBand = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.4, 10), mat(0xf8fafc));
+  chimneyBand.position.set(1.35, 3.35, -0.7);
+  g.add(chimneyBand);
+  const smokeMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, transparent: true, opacity: 0.55, roughness: 1 });
+  [[1.5, 3.9, -0.8, 0.5], [1.8, 4.5, -1.0, 0.75], [2.2, 5.2, -1.3, 1.0]].forEach(([x, y, z, r]) => {
+    const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), smokeMat);
+    puff.position.set(x, y, z);
+    puff.scale.y = 0.7;
+    g.add(puff);
+  });
+  // Glowing factory windows + door
+  const winMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.9 });
+  for (const sx of [-1.1, -0.35, 0.4, 1.15]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.06), winMat);
+    win.position.set(sx, 1.15, 1.22);
+    g.add(win);
+  }
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.08), mat(0x1e293b));
+  door.position.set(0, 0.6, 1.22);
+  g.add(door);
+  // Crates stacked by the door
+  const crateMat = mat(0xb07a3f);
+  const crate1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), crateMat);
+  crate1.position.set(-2.0, 0.35, 0.9);
+  crate1.rotation.y = 0.4;
+  g.add(crate1);
+  const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.55), crateMat);
+  crate2.position.set(-1.95, 0.97, 0.85);
+  crate2.rotation.y = 0.9;
+  g.add(crate2);
+  return g;
+}
+
+function buildArcade(): THREE.Group {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.8, 0.55, 14), mat(0x4f46e5));
+  base.position.y = 0.28;
+  g.add(base);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.45, 1.5), mat(0x312e81, true, 0.5));
+  deck.position.y = 0.78;
+  g.add(deck);
+  // Upright screen with a glowing display
+  const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.25, 0.16), mat(0x111827, true, 0.4));
+  screenFrame.position.set(0, 1.75, -0.55);
+  screenFrame.rotation.x = -0.18;
+  g.add(screenFrame);
+  const display = new THREE.Mesh(
+    new THREE.BoxGeometry(1.45, 1.0, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x22d3ee, emissiveIntensity: 0.8 }),
+  );
+  display.position.set(0, 1.78, -0.45);
+  display.rotation.x = -0.18;
+  g.add(display);
+  // Joystick with a red ball top
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.55, 6), mat(0x334155, false, 0.3));
+  stick.position.set(-0.65, 1.25, 0.25);
+  stick.rotation.x = 0.25;
+  g.add(stick);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 9, 9), mat(0xdc2626, false, 0.3));
+  ball.position.set(-0.65, 1.55, 0.32);
+  g.add(ball);
+  // Colourful arcade buttons
+  const buttonColors = [0xef4444, 0xf59e0b, 0x22c55e, 0x38bdf8];
+  buttonColors.forEach((c, i) => {
+    const b = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.16, 0.12, 10),
+      new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.35, roughness: 0.4 }),
+    );
+    b.position.set(0.25 + i * 0.38, 1.05, 0.3);
+    g.add(b);
+  });
+  return g;
+}
+
+function buildStockTower(accent: string): THREE.Group {
+  const g = new THREE.Group();
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.9, 0.16), mat(0x0f172a, true, 0.4));
+  board.position.y = 2.0;
+  board.rotation.x = -0.12;
+  g.add(board);
+  for (const sx of [-1.0, 1.0]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.2, 0.18), mat(0x334155));
+    leg.position.set(sx, 0.6, -0.15);
+    g.add(leg);
+  }
+  // Axis lines + rising chart points with an arrowhead
+  const axisMat = mat(0x94a3b8, false, 0.5);
+  const axisV = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.5, 0.04), axisMat);
+  axisV.position.set(-1.05, 1.95, 0.1);
+  g.add(axisV);
+  const axisH = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.04), axisMat);
+  axisH.position.set(0, 1.25, 0.1);
+  g.add(axisH);
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.4, roughness: 0.35 });
+  const pts: Array<[number, number]> = [[-0.85, 1.45], [-0.35, 1.7], [0.15, 1.6], [0.6, 2.1], [1.05, 2.45]];
+  pts.forEach(([x, y], i) => {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), goldMat);
+    dot.position.set(x, y, 0.14);
+    g.add(dot);
+    if (i < pts.length - 1) {
+      const [nx, ny] = pts[i + 1];
+      const segLen = Math.hypot(nx - x, ny - y);
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, segLen, 6), goldMat);
+      seg.position.set((x + nx) / 2, (y + ny) / 2, 0.14);
+      seg.rotation.z = Math.atan2(ny - y, nx - x) - Math.PI / 2;
+      g.add(seg);
+    }
+  });
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.45, 8), goldMat);
+  arrow.position.set(1.25, 2.62, 0.14);
+  arrow.rotation.z = -0.7;
+  g.add(arrow);
+  void accent;
+  return g;
+}
+
+function buildLibrary(): THREE.Group {
+  const g = new THREE.Group();
+  // Open book monument: two page slabs leaning from a centre spine
+  const pageMat = mat(0xfdf6e3, true, 0.8);
+  for (const side of [-1, 1]) {
+    const page = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.1, 0.16), pageMat);
+    page.position.set(side * 0.72, 1.35, 0);
+    page.rotation.z = side * -0.28;
+    page.rotation.y = side * 0.35;
+    g.add(page);
+  }
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.2, 0.3), mat(0x92400e));
+  spine.position.set(0, 1.3, 0.1);
+  g.add(spine);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.5, 10), mat(0x78716c));
+  plinth.position.y = 0.25;
+  g.add(plinth);
+  // Magnifying glass leaning on the book
+  const mag = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.08, 8, 18), mat(0xb45309, false, 0.35));
+  mag.add(ring);
+  const glass = new THREE.Mesh(
+    new THREE.CircleGeometry(0.46, 18),
+    new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.45, roughness: 0.1 }),
+  );
+  mag.add(glass);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.8, 6), mat(0x92400e));
+  handle.position.set(0.42, -0.62, 0);
+  handle.rotation.z = 0.7;
+  mag.add(handle);
+  mag.position.set(1.5, 1.5, 0.7);
+  mag.rotation.set(-0.2, 0.5, 0.3);
+  g.add(mag);
+  // Stack of books at the base
+  const bookColors = [0xdc2626, 0x2563eb, 0x16a34a];
+  bookColors.forEach((c, i) => {
+    const book = new THREE.Mesh(new THREE.BoxGeometry(0.9 - i * 0.1, 0.22, 0.65), mat(c));
+    book.position.set(-1.5, 0.12 + i * 0.23, 0.6);
+    book.rotation.y = (i - 1) * 0.25;
+    g.add(book);
+  });
+  return g;
+}
+
+function buildScanner(accent: string): THREE.Group {
+  const g = new THREE.Group();
+  const accentHex = new THREE.Color(accent).getHex();
+  for (const sx of [-1.3, 1.3]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.0, 0.45), mat(0x334155, true, 0.5));
+    pillar.position.set(sx, 1.5, 0);
+    g.add(pillar);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8),
+      new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.8 }));
+    tip.position.set(sx, 3.15, 0);
+    g.add(tip);
+  }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.11, 8, 24),
+    new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.7, roughness: 0.4 }));
+  ring.position.y = 2.5;
+  g.add(ring);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12),
+    new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.55, roughness: 0.3 }));
+  orb.position.y = 2.5;
+  g.add(orb);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.9, 0.4, 12), mat(0x475569));
+  base.position.y = 0.2;
+  g.add(base);
+  return g;
+}
+
+function buildChatTower(accent: string): THREE.Group {
+  const g = new THREE.Group();
+  const accentHex = new THREE.Color(accent).getHex();
+  const slabs: Array<[number, number, number]> = [[2.4, 0.55, 0x334155], [1.8, 1.15, 0x475569], [1.25, 1.75, 0x64748b]];
+  slabs.forEach(([w, y, c], i) => {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.55, w * 0.7), mat(c, true, 0.55));
+    slab.position.y = y;
+    slab.rotation.y = i * 0.3;
+    g.add(slab);
+    const dotColor = [0x22d3ee, 0x4ade80, 0xf472b6][i];
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8),
+      new THREE.MeshStandardMaterial({ color: dotColor, emissive: dotColor, emissiveIntensity: 1.2 }));
+    dot.position.set(-w / 2 + 0.3, y, w * 0.35);
+    g.add(dot);
+  });
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6), mat(0x94a3b8, false, 0.3));
+  antenna.position.y = 2.5;
+  g.add(antenna);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8),
+    new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 1.2 }));
+  beacon.position.y = 3.05;
+  g.add(beacon);
+  // Speech bubble floating by the tower
+  const bubble = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), mat(0xf8fafc, true, 0.5));
+  body.scale.set(1.25, 0.85, 0.5);
+  bubble.add(body);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.4, 4), mat(0xf8fafc));
+  tail.position.set(-0.3, -0.55, 0);
+  tail.rotation.x = Math.PI;
+  bubble.add(tail);
+  bubble.position.set(1.7, 2.3, 0.4);
+  g.add(bubble);
+  return g;
+}
+
+function buildIslandProp(project: IslandDef, idx: number): THREE.Group {
+  switch (project.id) {
+    case 'locallens': {
+      const g = buildLensLighthouse(project.island.accent);
+      g.rotation.y = -Math.PI / 2 + 0.35; // lens faces the approaching sailor
+      return g;
+    }
+    case 'legalshield': return buildCourthouse();
+    case 'smart-detection': return buildFactory();
+    case 'gamehub': return buildArcade();
+    case 'smartstocktrend': return buildStockTower(project.island.accent);
+    case 'research-agent': return buildLibrary();
+    case 'nirikshak': return buildScanner(project.island.accent);
+    case 'langgraph-chatbot': return buildChatTower(project.island.accent);
+    default: return buildProp(idx % 4, project.island.accent);
+  }
+}
+
 function buildProp(kind: number, accent: string): THREE.Group {
   const g = new THREE.Group();
   if (kind === 0) { // lighthouse / tower
@@ -1442,9 +1948,31 @@ const islands: Island[] = islandDefs.map((def, idx) => {
     group.add(rock);
   }
 
-  const prop = buildProp(idx % 4, def.project.island.accent);
+  const prop = buildIslandProp(def.project, idx);
   prop.position.set(1.5, heightAt(1.5, -0.8) - 0.03, -0.8);
   group.add(prop);
+
+  /* Lanterns: posts with warm glass by day, glowing halos at night */
+  for (const [lx, lz] of [[3.4, 2.6], [-3.8, -3.2]] as const) {
+    const ly = heightAt(lx, lz);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.7, 6), mat(0x3f2d1d));
+    post.position.set(lx, ly + 0.85, lz);
+    group.add(post);
+    const lampBall = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.7 }),
+    );
+    lampBall.position.set(lx, ly + 1.78, lz);
+    group.add(lampBall);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0xffb45e, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    glow.position.set(lx, ly + 1.78, lz);
+    glow.scale.setScalar(4.2);
+    group.add(glow);
+    lanternGlowMats.push(glow.material as THREE.SpriteMaterial);
+  }
 
   /* Trigger-zone ring + navigation beacon */
   const ring = new THREE.Mesh(
@@ -1479,6 +2007,142 @@ const islands: Island[] = islandDefs.map((def, idx) => {
   };
 });
 
+/* Treasure island (Contact Me) — sits in the middle of the chart, locked
+   until the sailor has explored CONTACT_UNLOCK_AT islands. */
+{
+  const rand = mulberry32(777);
+  const group = new THREE.Group();
+  group.position.set(CONTACT_POS.x, 0, CONTACT_POS.z);
+  const accent = new THREE.Color(contactDef.island.accent);
+
+  const { mesh: terrain, heightAt } = buildIslandTerrain(rand);
+  group.add(terrain);
+
+  const shoreGeo = new THREE.RingGeometry(7.9, 9.6, 64, 1);
+  shoreGeo.rotateX(-Math.PI / 2);
+  {
+    const sp = shoreGeo.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      const x = sp.getX(i);
+      const z = sp.getZ(i);
+      const a = Math.atan2(z, x);
+      const s = 1 + 0.055 * Math.sin(a * 7 + 3) + 0.03 * Math.sin(a * 13);
+      sp.setX(i, x * s);
+      sp.setZ(i, z * s);
+    }
+  }
+  const shoreTex = foamTex.clone();
+  shoreTex.needsUpdate = true;
+  shoreTex.repeat.set(10, 10);
+  const shore = new THREE.Mesh(
+    shoreGeo,
+    new THREE.MeshBasicMaterial({ map: shoreTex, transparent: true, opacity: 0.4, depthWrite: false }),
+  );
+  shore.position.y = 0.1;
+  shore.renderOrder = 1;
+  group.add(shore);
+
+  for (let i = 0; i < 3; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 3 + rand() * 1.8;
+    const tx = Math.cos(a) * r;
+    const tz = Math.sin(a) * r;
+    const tree = buildTree('palm', rand);
+    tree.position.set(tx, heightAt(tx, tz) - 0.05, tz);
+    group.add(tree);
+  }
+
+  /* Treasure chest spilling gold */
+  const chest = new THREE.Group();
+  const chestY = heightAt(1.0, -0.6);
+  chest.position.set(1.0, chestY + 0.35, -0.6);
+  chest.rotation.y = 0.6;
+  const chestBase = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.85, 1.05), mat(0x7c4a21, true, 0.8));
+  chest.add(chestBase);
+  const chestLid = new THREE.Mesh(new THREE.CylinderGeometry(0.53, 0.53, 1.7, 12, 1, false, 0, Math.PI), mat(0x8b5e34, true, 0.8));
+  chestLid.rotation.z = Math.PI / 2;
+  chestLid.rotation.y = Math.PI / 2;
+  chestLid.position.y = 0.43;
+  chest.add(chestLid);
+  for (const bx of [-0.55, 0, 0.55]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 1.1), mat(0xf59e0b, false, 0.35));
+    band.position.set(bx, 0.05, 0);
+    chest.add(band);
+  }
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.1), mat(0xfacc15, false, 0.25));
+  lock.position.set(0, 0.35, 0.56);
+  chest.add(lock);
+  const coinMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.6 });
+  for (let i = 0; i < 7; i++) {
+    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 10), coinMat);
+    coin.position.set((rand() - 0.5) * 1.6, -0.48, 0.6 + rand() * 0.5);
+    coin.rotation.set(rand() * 0.6, rand() * 3, rand() * 0.6);
+    chest.add(coin);
+  }
+  const gemColors = [0xef4444, 0x22c55e, 0x38bdf8];
+  gemColors.forEach((c, i) => {
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0),
+      new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.2 }));
+    gem.position.set(-0.4 + i * 0.4, -0.38, 0.75);
+    chest.add(gem);
+  });
+  group.add(chest);
+
+  /* Lanterns, like the other islands */
+  for (const [lx, lz] of [[-3.2, 2.8], [3.9, -3.4]] as const) {
+    const ly = heightAt(lx, lz);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.7, 6), mat(0x3f2d1d));
+    post.position.set(lx, ly + 0.85, lz);
+    group.add(post);
+    const lampBall = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.7 }),
+    );
+    lampBall.position.set(lx, ly + 1.78, lz);
+    group.add(lampBall);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0xffb45e, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    glow.position.set(lx, ly + 1.78, lz);
+    glow.scale.setScalar(4.2);
+    group.add(glow);
+    lanternGlowMats.push(glow.material as THREE.SpriteMaterial);
+  }
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(ISLAND_TRIGGER_R - 0.7, ISLAND_TRIGGER_R, 48),
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.3;
+  group.add(ring);
+
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.32, 22, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  beacon.position.y = 11;
+  group.add(beacon);
+
+  scene.add(group);
+
+  const labelEl = document.createElement('button');
+  labelEl.className = 'island-label' + (contactUnlocked ? '' : ' locked');
+  labelEl.type = 'button';
+  labelEl.textContent = contactUnlocked ? contactDef.title : 'Contact Me — locked';
+  labelEl.style.setProperty('--island-accent', contactDef.island.accent);
+  labelEl.setAttribute('aria-label', `Sail to ${contactDef.title}`);
+  labelEl.addEventListener('click', () => sailToIsland(CONTACT_IDX));
+  labelsRoot.appendChild(labelEl);
+
+  islands.push({
+    def: { project: contactDef, x: CONTACT_POS.x, z: CONTACT_POS.z },
+    group, ring, beacon, shore, labelEl,
+    anchor: new THREE.Vector3(CONTACT_POS.x, 8.5, CONTACT_POS.z),
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* DOM: card, toast, sail-to menu                                      */
 /* ------------------------------------------------------------------ */
@@ -1492,8 +2156,72 @@ const cardStack = document.getElementById('cardStack')!;
 const cardStackTitle = document.getElementById('cardStackTitle')!;
 const cardBadge = document.getElementById('cardBadge')!;
 const cardLinks = document.getElementById('cardLinks')!;
+const cardGroups = document.getElementById('cardGroups')!;
+const cardFeaturesTitle = document.getElementById('cardFeaturesTitle')!;
 const toast = document.getElementById('toast')!;
 const sailTo = document.getElementById('sailTo') as HTMLSelectElement;
+const progressText = document.getElementById('progressText')!;
+const progressFill = document.getElementById('progressFill')!;
+const welcomeEl = document.getElementById('welcome')!;
+const dayNightToggle = document.getElementById('dayNightToggle') as HTMLButtonElement;
+
+/* Docking bell — a tiny WebAudio chime struck on sail/click actions.
+   The context is created lazily on the first user gesture; nothing autoplays. */
+let audioCtx: AudioContext | null = null;
+let userGestureSeen = false;
+window.addEventListener('pointerdown', () => { userGestureSeen = true; }, { passive: true });
+window.addEventListener('keydown', () => { userGestureSeen = true; });
+function playBell(freq = 1568, vol = 1, onlyIfRunning = false) {
+  try {
+    // No gesture yet (e.g. arriving via a #share-link): stay silent rather
+    // than creating a suspended context that warns on every sail call.
+    if (!userGestureSeen && !onlyIfRunning) return;
+    if (!audioCtx) {
+      if (onlyIfRunning) return;
+      audioCtx = new AudioContext();
+    }
+    if (audioCtx.state === 'suspended') {
+      if (onlyIfRunning || !userGestureSeen) return;
+      void audioCtx.resume();
+    }
+    const t0 = audioCtx.currentTime;
+    for (const [mult, gain] of [[1, 0.16], [2.76, 0.06], [5.4, 0.025]] as const) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq * mult;
+      g.gain.setValueAtTime(gain * vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
+      osc.connect(g).connect(audioCtx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.95);
+    }
+  } catch { /* audio unavailable — sailing on in silence */ }
+}
+
+/* Progress tracker HUD + treasure-island unlock */
+function updateProgressHud() {
+  progressText.textContent = `🧭 ${explored.size}/${TOTAL_EXPLORABLE} islands explored`;
+  progressFill.style.width = `${(explored.size / TOTAL_EXPLORABLE) * 100}%`;
+}
+function markVisited(idx: number) {
+  if (idx === CONTACT_IDX) return;
+  const id = projectsAndInfo[idx].id;
+  if (explored.has(id)) return;
+  explored.add(id);
+  try { localStorage.setItem('exploredIslands', JSON.stringify([...explored])); } catch { /* private mode */ }
+  updateProgressHud();
+  if (!contactUnlocked && explored.size >= CONTACT_UNLOCK_AT) {
+    contactUnlocked = true;
+    const isl = islands[CONTACT_IDX];
+    isl.labelEl.classList.remove('locked');
+    isl.labelEl.textContent = contactDef.title;
+    showToast('🏝️ Treasure island unlocked! Sail to Contact Me in the middle of the chart.', 6000);
+    playBell(1568, 1, true);
+    window.setTimeout(() => playBell(2093, 0.8, true), 200);
+  }
+}
+updateProgressHud();
 
 projectsAndInfo.forEach((p, i) => {
   const opt = document.createElement('option');
@@ -1510,11 +2238,64 @@ function showToast(msg: string, ms = 4200) {
   toastTimer = window.setTimeout(() => toast.classList.remove('show'), ms);
 }
 
+/* Grouped sections for the info islands, so a whole career fits the card
+   company-by-company (Experience), stat-by-stat (About) instead of one
+   long flat list. */
+function buildInfoGroups(id: string): string {
+  if (id === 'experience') {
+    return resume.experience.map((e) => `
+      <div class="exp-block">
+        <div class="exp-head">
+          <span class="exp-company">${e.company}</span>
+          <span class="exp-period">${e.period}</span>
+        </div>
+        <p class="exp-role">${e.title} · ${e.location}</p>
+        <ul class="exp-points">${e.highlights.map((h) => `<li>${h}</li>`).join('')}</ul>
+        <p class="tags exp-tags">${e.tech.map((t) => `<span>${t}</span>`).join('')}</p>
+      </div>`).join('');
+  }
+  if (id === 'about') {
+    return `
+      <p class="card-group-title">At a glance</p>
+      <div class="stat-chips">${resume.quick_stats.map((s) => `<span>${s}</span>`).join('')}</div>
+      <p class="card-group-title">Education</p>
+      ${resume.education.map((e) => `
+        <div class="edu-block">
+          <strong>${e.degree}</strong>
+          <span>${e.institution} · ${e.period}</span>
+          <small>${e.meta}</small>
+        </div>`).join('')}
+      <p class="card-group-title">Reach me</p>
+      <div class="edu-block"><span>✉️ ${resume.basics.email} · 📍 ${resume.basics.location}</span></div>`;
+  }
+  if (id === 'certifications') {
+    return `
+      <p class="card-group-title">Certificates &amp; achievements</p>
+      <ul class="simple-list">${resume.certifications.map((c) => `<li>🏅 ${c.title}</li>`).join('')}</ul>
+      ${resume.skills.map((g) => `
+        <p class="card-group-title">${g.group}</p>
+        <p class="tags">${g.items.map((i) => `<span>${i}</span>`).join('')}</p>`).join('')}`;
+  }
+  if (id === 'contact') {
+    return `
+      <p class="card-group-title">Say hello</p>
+      <ul class="simple-list">
+        <li>✉️ ${resume.basics.email}</li>
+        <li>📍 ${resume.basics.location}</li>
+        <li>🎓 ${resume.education[0]?.degree ?? ''}</li>
+        <li>🧭 ${explored.size}/${TOTAL_EXPLORABLE} islands explored — thanks for sailing the whole way here</li>
+      </ul>`;
+  }
+  return '';
+}
+
 let openIsland = -1;
+let bottleCardOpen = false;
 /* Island the user manually closed — don't reopen until the boat leaves its zone. */
 let dismissedIsland = -1;
 function openCard(idx: number) {
-  if (idx === openIsland) return;
+  if (idx === openIsland && !bottleCardOpen) return;
+  bottleCardOpen = false;
   openIsland = idx;
   const p = projectsAndInfo[idx];
   card.style.setProperty('--island-accent', p.island.accent);
@@ -1522,13 +2303,28 @@ function openCard(idx: number) {
   cardCategory.textContent = p.category;
   cardTitle.textContent = p.title;
   cardSummary.textContent = p.description || p.summary;
-  // Strip leading emoji/decoration — the card supplies its own accent bullets
-  cardFeatures.innerHTML = p.features
-    .map((f) => `<li>${f.replace(/^[^\p{L}\p{N}]+/u, '').trim() || f}</li>`).join('');
+  // Info islands render grouped sections; project islands keep the highlights list
+  const grouped = ['about', 'experience', 'certifications', 'contact'].includes(p.id);
+  if (grouped) {
+    cardGroups.innerHTML = buildInfoGroups(p.id);
+    cardGroups.hidden = false;
+    cardFeatures.hidden = true;
+    cardFeaturesTitle.hidden = true;
+  } else {
+    cardGroups.hidden = true;
+    cardGroups.innerHTML = '';
+    cardFeatures.hidden = false;
+    cardFeaturesTitle.hidden = false;
+    // Strip leading emoji/decoration — the card supplies its own accent bullets
+    cardFeatures.innerHTML = p.features
+      .map((f) => `<li>${f.replace(/^[^\p{L}\p{N}]+/u, '').trim() || f}</li>`).join('');
+  }
   cardContext.textContent = (p as { context?: string }).context ?? '';
   cardContext.hidden = !(p as { context?: string }).context;
   cardStack.innerHTML = p.stack.map((t) => `<span>${t}</span>`).join('');
-  cardStackTitle.hidden = p.stack.length === 0;
+  const hideStack = p.stack.length === 0 || p.id === 'experience';
+  cardStackTitle.hidden = hideStack;
+  cardStack.hidden = hideStack;
   cardLinks.innerHTML = p.links
     .map((l) => `<a href="${l.url}" target="_blank" rel="noopener">${l.label} ↗</a>`).join('');
   cardLinks.hidden = p.links.length === 0;
@@ -1537,12 +2333,21 @@ function openCard(idx: number) {
     { y: 26, scale: 0.98, opacity: 0 },
     { y: 0, scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out', overwrite: true });
   document.getElementById('cardClose')!.focus({ preventScroll: true });
+  // Shareable URL + docking bell + progress, all on arrival
+  history.replaceState(null, '', `#${p.id}`);
+  markVisited(idx);
+  playBell(1175, 0.6, true);
 }
 
 function closeCard() {
-  if (openIsland < 0) return;
-  dismissedIsland = openIsland;
-  openIsland = -1;
+  if (bottleCardOpen) {
+    bottleCardOpen = false;
+  } else {
+    if (openIsland < 0) return;
+    dismissedIsland = openIsland;
+    openIsland = -1;
+  }
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   gsap.to(card, {
     y: 18, scale: 0.98, opacity: 0, duration: 0.28, ease: 'power1.in', overwrite: true,
     onComplete: () => { card.hidden = true; },
@@ -1550,6 +2355,179 @@ function closeCard() {
 }
 document.getElementById('cardClose')!.addEventListener('click', closeCard);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCard(); });
+
+/* Day/night toggle — tweens the whole scene blend, lanterns wake up at night */
+const nightState = { v: 0 };
+let isNight = false;
+dayNightToggle.addEventListener('click', () => {
+  isNight = !isNight;
+  dayNightToggle.textContent = isNight ? '☀️ Sunset' : '🌙 Night';
+  playBell(isNight ? 880 : 1175, 0.8);
+  gsap.to(nightState, {
+    v: isNight ? 1 : 0, duration: 1.6, ease: 'power2.inOut', overwrite: true,
+    onUpdate: () => applyNightBlend(nightState.v),
+  });
+});
+
+/* Welcome moment + share links (#locallens etc. sail you straight there) */
+function islandIndexFromHash(): number {
+  const slug = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+  if (!slug) return -1;
+  return projectsAndInfo.findIndex((p) => p.id.toLowerCase() === slug);
+}
+let welcomeUp = true;
+const initialHashIdx = islandIndexFromHash();
+if (initialHashIdx >= 0) {
+  welcomeUp = false;
+  welcomeEl.hidden = true;
+}
+document.getElementById('setSailBtn')!.addEventListener('click', () => {
+  playBell(1318);
+  welcomeUp = false;
+  gsap.to(welcomeEl, {
+    opacity: 0, duration: 0.6, ease: 'power2.out', overwrite: true,
+    onComplete: () => { welcomeEl.hidden = true; },
+  });
+  // Camera ease-in, then a guided sail to the first island
+  gsap.fromTo(camState, { dist: 58 }, { dist: 24, duration: 2.2, ease: 'power2.out', overwrite: true });
+  sailToIsland(0);
+});
+window.addEventListener('hashchange', () => {
+  const idx = islandIndexFromHash();
+  if (idx >= 0) sailToIsland(idx);
+});
+if (initialHashIdx >= 0) {
+  window.setTimeout(() => sailToIsland(initialHashIdx), 400);
+}
+
+/* Easter egg: a message in a bottle, bobbing somewhere in the chart.
+   Sailing into it opens the card with a fun fact, then it washes up anew. */
+const BOTTLE_FACTS = [
+  'Rahul\'s CGPI is 9.17 — yes, he actually tracks it like a stock price.',
+  'Three AI/ML internships before graduating: on-device computer vision, a data pipeline that cut manual work by 60%, and semantic search on AWS.',
+  'Secret: the entire ocean — boat, islands, dolphins, this bottle — is procedural three.js. No model files at all.',
+  'His CV work counts people with face embeddings, then uses temporal rules so nobody gets counted twice for loitering.',
+  'Mumbai-based. Chai-fuelled. Probably tuning a model right now.',
+];
+const bottleGroup = new THREE.Group();
+{
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x2e7d5b, transparent: true, opacity: 0.85, roughness: 0.15, metalness: 0.1 });
+  const bottleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 1.15, 10), glassMat);
+  bottleGroup.add(bottleBody);
+  const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.32, 0.4, 10), glassMat);
+  shoulder.position.y = 0.75;
+  bottleGroup.add(shoulder);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.45, 8), glassMat);
+  neck.position.y = 1.1;
+  bottleGroup.add(neck);
+  const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.28, 8), mat(0xd9a45c));
+  cork.position.y = 1.4;
+  bottleGroup.add(cork);
+  const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 8), mat(0xfdf6e3));
+  paper.position.y = -0.05;
+  bottleGroup.add(paper);
+  bottleGroup.scale.setScalar(1.4);
+  scene.add(bottleGroup);
+}
+const bottlePos = new THREE.Vector3();
+let bottleCount = 0;
+let bottleCooldownUntil = 0;
+function placeBottle(first = false) {
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const a = first ? 0.3 : Math.random() * Math.PI * 2;
+    const r = first ? 24 : 22 + Math.random() * 32;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (islandDefs.every((d) => Math.hypot(x - d.x, z - d.z) > 16)) {
+      bottlePos.set(x, 0, z);
+      return;
+    }
+  }
+  bottlePos.set(24, 0, 8);
+}
+placeBottle(true);
+function openBottleCard() {
+  bottleCardOpen = true;
+  openIsland = -1;
+  const fact = BOTTLE_FACTS[bottleCount % BOTTLE_FACTS.length];
+  bottleCount++;
+  card.style.setProperty('--island-accent', '#2e7d5b');
+  cardBadge.textContent = '✦';
+  cardCategory.textContent = 'Message in a bottle';
+  cardTitle.textContent = 'You found a bottle!';
+  cardSummary.textContent = fact;
+  cardGroups.hidden = true;
+  cardGroups.innerHTML = '';
+  cardFeatures.hidden = true;
+  cardFeaturesTitle.hidden = true;
+  cardContext.hidden = true;
+  cardStack.hidden = true;
+  cardStackTitle.hidden = true;
+  cardLinks.innerHTML =
+    '<a href="#about">More about me ↗</a>' +
+    resume.basics.links.map((l) => `<a href="${l.url}" target="_blank" rel="noopener">${l.label} ↗</a>`).join('');
+  cardLinks.hidden = false;
+  card.hidden = false;
+  gsap.fromTo(card,
+    { y: 26, scale: 0.98, opacity: 0 },
+    { y: 0, scale: 1, opacity: 1, duration: 0.5, ease: 'power3.out', overwrite: true });
+  document.getElementById('cardClose')!.focus({ preventScroll: true });
+  playBell(1760, 0.9, true);
+  showToast('🍾 Message in a bottle! It\'ll wash up somewhere new…', 5000);
+}
+function updateBottle(t: number) {
+  bottleGroup.position.set(
+    bottlePos.x,
+    waveHeight(bottlePos.x, bottlePos.z, t) + 0.25,
+    bottlePos.z,
+  );
+  bottleGroup.rotation.set(Math.sin(t * 0.9) * 0.22, t * 0.15, 0.35 + Math.cos(t * 0.7) * 0.18);
+  if (t < bottleCooldownUntil || welcomeUp) return;
+  if (Math.hypot(boatPos.x - bottlePos.x, boatPos.z - bottlePos.z) < 5.5) {
+    bottleCooldownUntil = t + 25;
+    openBottleCard();
+    placeBottle();
+  }
+}
+
+/* Touch joystick (mobile): drag the knob — left/right steers, up throttles,
+   down brakes/reverses. Tap-to-sail on the water still works as before. */
+const joystickEl = document.getElementById('joystick')!;
+const joyKnobEl = document.getElementById('joyKnob')!;
+const joyVec = { x: 0, y: 0 };
+let joyPointerId: number | null = null;
+function setJoystickFromEvent(e: PointerEvent) {
+  const rect = joystickEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = (e.clientX - cx) / (rect.width / 2);
+  let dy = (e.clientY - cy) / (rect.height / 2);
+  const len = Math.hypot(dx, dy);
+  if (len > 1) { dx /= len; dy /= len; }
+  joyVec.x = dx;
+  joyVec.y = dy;
+  joyKnobEl.style.transform = `translate(${dx * 32}px, ${dy * 32}px)`;
+}
+joystickEl.addEventListener('pointerdown', (e) => {
+  if (joyPointerId !== null) return;
+  joyPointerId = e.pointerId;
+  joystickEl.setPointerCapture(e.pointerId);
+  setJoystickFromEvent(e);
+  e.preventDefault();
+  e.stopPropagation();
+});
+joystickEl.addEventListener('pointermove', (e) => {
+  if (e.pointerId === joyPointerId) setJoystickFromEvent(e);
+});
+function releaseJoystick(e: PointerEvent) {
+  if (e.pointerId !== joyPointerId) return;
+  joyPointerId = null;
+  joyVec.x = 0;
+  joyVec.y = 0;
+  joyKnobEl.style.transform = '';
+}
+joystickEl.addEventListener('pointerup', releaseJoystick);
+joystickEl.addEventListener('pointercancel', releaseJoystick);
 
 /* ------------------------------------------------------------------ */
 /* Boat movement                                                       */
@@ -1577,9 +2555,16 @@ function setSailTarget(x: number, z: number) {
   marker.position.set(sailTarget.x, 0.35, sailTarget.z);
   marker.visible = true;
   gsap.fromTo(marker.scale, { x: 0.4, y: 0.4, z: 0.4 }, { x: 1.6, y: 1.6, z: 1.6, duration: 0.45, ease: 'power2.out' });
+  playBell(1568, 0.7);
 }
 
 function sailToIsland(idx: number) {
+  if (idx === CONTACT_IDX && !contactUnlocked) {
+    const left = CONTACT_UNLOCK_AT - explored.size;
+    showToast(`🔒 The treasure island is locked — explore ${left} more island${left === 1 ? '' : 's'} to unlock Contact Me.`);
+    sailTo.value = '';
+    return;
+  }
   const isl = islands[idx];
   setSailTarget(isl.def.x, isl.def.z);
   showToast(`Sailing to ${isl.def.project.title}…`);
@@ -1713,16 +2698,17 @@ function drawMinimap(t: number) {
       ctx.arc(x, y, ISLAND_TRIGGER_R * scale + Math.sin(t * 5) * 3, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = accent;
+    const locked = i === CONTACT_IDX && !contactUnlocked;
+    ctx.fillStyle = locked ? '#475569' : accent;
     ctx.beginPath();
     ctx.arc(x, y, ISLAND_COLLISION_R * scale * 0.8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.strokeStyle = locked ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.85)';
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = '#0b1220';
     ctx.font = 'bold 15px Inter, sans-serif';
-    ctx.fillText(isl.def.project.title.charAt(0), x, y + 5);
+    ctx.fillText(locked ? '?' : isl.def.project.title.charAt(0), x, y + 5);
   });
 
   /* boat heading triangle */
@@ -1780,13 +2766,21 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.08);
   const t = clock.elapsedTime;
 
-  /* --- driving: ←/→ (A/D) only steer, ↑ (W) throttles, ↓ (S) brakes/reverses --- */
+  /* --- driving: ←/→ (A/D) only steer, ↑ (W) throttles, ↓ (S) brakes/reverses.
+     The touch joystick feeds the same inputs (stick left/right steers,
+     stick up throttles, stick down brakes/reverses), fully analog. --- */
   const leftKey = keys.has('a') || keys.has('arrowleft');
   const rightKey = keys.has('d') || keys.has('arrowright');
   const fwdKey = keys.has('w') || keys.has('arrowup');
   const backKey = keys.has('s') || keys.has('arrowdown');
-  const hasKeys = leftKey || rightKey || fwdKey || backKey;
-  const steerInput = (leftKey ? 1 : 0) - (rightKey ? 1 : 0); // +1 = turning to port (left)
+  const joyManual = Math.hypot(joyVec.x, joyVec.y) > 0.35 && !welcomeUp;
+  const hasKeys = (leftKey || rightKey || fwdKey || backKey || joyManual) && !welcomeUp;
+  const steerInput = THREE.MathUtils.clamp(
+    (leftKey ? 1 : 0) - (rightKey ? 1 : 0) - joyVec.x, -1, 1,
+  ); // +1 = turning to port (left)
+  const throttleInput = THREE.MathUtils.clamp(
+    (fwdKey ? 1 : 0) - (backKey ? 1 : 0) - joyVec.y, -1, 1,
+  ); // +1 = full ahead, −1 = full astern
 
   if (hasKeys) {
     sailTarget = null;
@@ -1796,16 +2790,19 @@ function animate() {
     const authority = Math.abs(speed) > 0.5 ? 1 : 0.35;
     const steerDir = speed < -0.3 ? -steerInput : steerInput;
     heading = wrapAngle(heading + steerDir * 1.9 * authority * dt);
-    // Throttle / brake / reverse; releasing the keys lets drag coast to a stop.
-    if (fwdKey) {
-      speed = Math.min(speed + (speed < 0 ? 34 : 15) * dt, MAX_SPEED);
-    } else if (backKey) {
-      speed = Math.max(speed - 20 * dt, -REVERSE_MAX);
+    // Throttle / brake / reverse (analog caps for the joystick);
+    // releasing the controls lets drag coast to a stop.
+    if (throttleInput > 0.25) {
+      const cap = MAX_SPEED * throttleInput;
+      speed = Math.min(speed + (speed < 0 ? 34 : 15) * throttleInput * dt, cap);
+    } else if (throttleInput < -0.25) {
+      const cap = -REVERSE_MAX * Math.abs(throttleInput);
+      speed = Math.max(speed - 20 * Math.abs(throttleInput) * dt, cap);
     } else {
       speed -= speed * Math.min(1, dt * 1.2);
       if (Math.abs(speed) < 0.05) speed = 0;
     }
-  } else if (sailTarget) {
+  } else if (sailTarget && !welcomeUp) {
     // Autopilot: turn (rate-limited) toward the target and motor there,
     // easing off as it approaches so it arrives gently.
     const to = tmpV2.subVectors(sailTarget, boatPos); to.y = 0;
@@ -1859,14 +2856,23 @@ function animate() {
   // Re-derive forward speed after any collision push-out above
   speed = velocity.x * Math.sin(heading) + velocity.z * Math.cos(heading);
   if (nearestIdx >= 0 && nearestDist < ISLAND_TRIGGER_R) {
-    if (nearestIdx !== dismissedIsland) {
+    if (nearestIdx === CONTACT_IDX && !contactUnlocked) {
+      if (!contactWarned) {
+        contactWarned = true;
+        const left = CONTACT_UNLOCK_AT - explored.size;
+        showToast(`🔒 Locked treasure island — visit ${left} more island${left === 1 ? '' : 's'} to unlock Contact Me.`);
+      }
+    } else if (nearestIdx !== dismissedIsland && openIsland !== nearestIdx) {
+      // Only dock (and cancel the sail) on the transition into a new island;
+      // while already docked here, a sail elsewhere must be allowed to leave.
       openCard(nearestIdx);
       sailTarget = null;
       marker.visible = false;
     }
   } else if (nearestDist > ISLAND_TRIGGER_R + 5) {
     if (dismissedIsland === nearestIdx) dismissedIsland = -1;
-    if (openIsland >= 0) closeCard();
+    if (nearestIdx === CONTACT_IDX) contactWarned = false;
+    closeCard();
   }
 
   /* Heading + bobbing: heading is driven by steering above; here the hull
@@ -1899,6 +2905,9 @@ function animate() {
 
   /* Dolphins breaching beside the boat + jumping fish */
   updateWildlife(t, dt);
+
+  /* Message-in-a-bottle bobbing (and the odd discovery) */
+  updateBottle(t);
 
   /* Water + ambience */
   (water.material as THREE.ShaderMaterial).uniforms['time'].value += dt * 0.55;
