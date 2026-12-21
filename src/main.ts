@@ -2165,6 +2165,19 @@ const progressFill = document.getElementById('progressFill')!;
 const welcomeEl = document.getElementById('welcome')!;
 const dayNightToggle = document.getElementById('dayNightToggle') as HTMLButtonElement;
 
+/* Profile header: tap the RR logo to hide/show it (starts hidden on mobile,
+   where the full header would block the view) */
+const identityCard = document.getElementById('identityCard')!;
+const identityToggle = document.getElementById('identityToggle')!;
+function setIdentityCollapsed(collapsed: boolean) {
+  identityCard.classList.toggle('collapsed', collapsed);
+  identityToggle.setAttribute('aria-expanded', String(!collapsed));
+}
+identityToggle.addEventListener('click', () => {
+  setIdentityCollapsed(!identityCard.classList.contains('collapsed'));
+});
+if (window.matchMedia('(max-width: 640px)').matches) setIdentityCollapsed(true);
+
 /* Docking bell — a tiny WebAudio chime struck on sail/click actions.
    The context is created lazily on the first user gesture; nothing autoplays. */
 let audioCtx: AudioContext | null = null;
@@ -2256,6 +2269,7 @@ function buildInfoGroups(id: string): string {
   }
   if (id === 'about') {
     return `
+      <div class="about-photo-wrap"><img class="about-photo" src="/rahul-photo.jpg" alt="Portrait of ${resume.basics.name}" loading="lazy" /></div>
       <p class="card-group-title">At a glance</p>
       <div class="stat-chips">${resume.quick_stats.map((s) => `<span>${s}</span>`).join('')}</div>
       <p class="card-group-title">Education</p>
