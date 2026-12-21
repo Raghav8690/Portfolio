@@ -361,7 +361,7 @@ body.scene-page { overflow: hidden; height: 100dvh; }
 
 /* ---------- mobile joystick ---------- */
 .joystick {
-  position: fixed; z-index: 11; right: 18px; bottom: 96px;
+  position: fixed; z-index: 11; left: 206px; bottom: 22px;
   width: 116px; height: 116px; border-radius: 50%;
   background: radial-gradient(circle, rgba(8, 47, 73, 0.35), rgba(8, 47, 73, 0.5));
   border: 2px solid rgba(255, 255, 255, 0.55);
@@ -397,7 +397,8 @@ body.scene-page { overflow: hidden; height: 100dvh; }
   .identity-card { top: 12px; left: 12px; padding: 9px 13px 9px 9px; gap: 10px; max-width: calc(100vw - 24px); }
   .identity-card .avatar { width: 42px; height: 42px; font-size: 0.95rem; }
   .identity-card .identity-meta { display: none; }
-  .minimap-panel { left: 12px; bottom: 12px; padding: 8px 10px 10px; }
+  .minimap-panel { left: 12px; bottom: 12px; padding: 8px 10px 10px; width: max-content; }
+  .minimap-title span { display: none; }
   #minimap { width: 112px; height: 112px; }
   .minimap-title { font-size: 0.72rem; margin-bottom: 6px; }
   .project-card-3d {
@@ -405,7 +406,7 @@ body.scene-page { overflow: hidden; height: 100dvh; }
     border-radius: 24px 24px 0 0; border-bottom: 0;
   }
   .progress-hud { top: 86px; left: 50%; transform: translateX(-50%); min-width: 160px; font-size: 0.72rem; padding: 7px 12px 8px; }
-  .joystick { bottom: 200px; }
+  .joystick { left: 148px; bottom: 12px; }
   .card-hero { padding: 16px 16px 12px 18px; }
   .card-body { padding: 14px 18px 16px; }
   .hud-top-right { top: auto; bottom: 190px; right: 12px; }
